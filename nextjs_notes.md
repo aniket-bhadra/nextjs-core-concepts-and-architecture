@@ -44,8 +44,24 @@ but--
 
 
 
-
 - **page.js** – Acts as the index or entry point for the homepage when visiting your domain.(it is going to open whenver someone hits your domain.)
 - **jsconfig.json** – Helps configure absolute imports and module paths.
 - **next.config.mjs** - this file is used to configure and customize the behavior of your Next.js app, such as settings for performance, environment variables, or custom webpack configurations.
+
+### next.js routing
+
+app/(courses)/Java/page.jsx --->route group---navigate-->localhost:3000/Java/
+
+app/user/profile/[id]/page.jsx-->dynamic route--naviagate-->localhost:3000/user/profile/anything
+that<anything> can be captured inside that page.jsx to render content dynamically
+
+app/blog/[...posts]/page.jsx-->catch all route-->
+localhost:3000/blog/after that whatever path i put here, that page.jsx will be rendered, but for that i need to put this at begining `localhost:3000/blog/`, unless 404 error will come, even `localhost:3000/blog` only this cause 404, so at the beginning `localhost:3000/blog/` put this then whatever you put like `localhost:3000/blog/user/fav/2020/main` that page.jsx will rendeed and whatever you put after `localhost:3000/blog/` that can be captured with params inside that page.jsx, inside an array.
+
+ex-for this `http://localhost:3000/blog/detective-movies/best/2024` we get-
+{ posts: [ 'detective-movies', 'best', '2024' ] }
+
+
+app/blog/[[...posts]]/page.jsx-->catch all route optional--> everything same, just if i hit- `http://localhost:3000/blog` still that page.jsx will render, rest eveything same.
+
 
