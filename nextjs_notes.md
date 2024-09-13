@@ -65,3 +65,30 @@ ex-for this `http://localhost:3000/blog/detective-movies/best/2024` we get-
 app/blog/[[...posts]]/page.jsx-->catch all route optional--> everything same, just if i hit- `http://localhost:3000/blog` still that page.jsx will render, rest eveything same.
 
 
+#### Parallel routes
+- **Step 1:** Create folders for parallel routes, e.g., `@left` and `@right`, each containing `page.js(x)`.
+- **Step 2:** In the parent folder (`sidebar`), add `layout.js`, there children refers to the root page.jsx of that folder & left,right refers to those pages.jsx (@left,@right folder's page.jsx)
+- **Step 3:** can conditional rendering inside `layout.js` to display the routes based on conditions, like `{showLeft && <Left />}` and `{showRight && <Right />}`.
+
+ parallel routes let you display multiple routes simultaneously (e.g., left/right panels),
+ it helps create consistent layouts without manually managing imports. You define a layout once in layout.js and then focus on creating pages.
+ 
+ Manual import vs. parallel routes:
+Parallel routes are cleaner and more scalable. Manual imports can make your code repetitive and harder to maintain.
+
+Next.js implicitly uses a layout structure behind the scenes. If you add a layout.js, you take control; otherwise, it's handled by the root layout.
+
+
+  - By default, each folder's `page.jsx` is handled by the root layout. When you create a `layout.js` inside that folder, it takes control, and you can customize the layout for that folder's routes.and you can show whatever you want on those path.
+
+- **Q2: If I create `layout.js` in `app/admin/`, can I control what is shown in both `app/admin/dashboard/page.jsx` and `app/admin/profile/page.jsx`?**
+  - Yes, if you create `layout.js` inside the `admin` folder, it controls the layout for both `dashboard` and `profile` routes, and you can show whatever you want.
+
+- **Q3: What does `{children}` in `layout.js` refer to?**
+  - In `layout.js`, `{children}` refers to the content of the specific `page.jsx` being rendered in that route, such as `dashboard` or `profile`.
+
+- **Q4: What is the difference between normal routing and parallel routes in terms of `{children}`?**
+  - In normal routing, `{children}` refers to the current route's `page.jsx`, rendering only one route at a time.
+  - In parallel routes (using `@folder`), you can render multiple routes simultaneously (e.g., left and right panels), in addition to the main route. & we making them more flexible by using conditional rendering.
+
+  Parallel routes help when you need to display multiple sections at once, while normal routing only handles one route's page.jsx as {children}.
