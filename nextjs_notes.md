@@ -92,3 +92,45 @@ Next.js implicitly uses a layout structure behind the scenes. If you add a layou
   - In parallel routes (using `@folder`), you can render multiple routes simultaneously (e.g., left and right panels), in addition to the main route. & we making them more flexible by using conditional rendering.
 
   Parallel routes help when you need to display multiple sections at once, while normal routing only handles one route's page.jsx as {children}.
+
+### server side components & SSR
+The user navigates to a page (e.g., /button).
+The browser sends a request to the server asking for the content.
+The server (running Next.js) reads the Button.jsx code.
+The server does the following:
+Compiles the JSX into plain HTML: The server converts
+`<button onClick={handleClick} style={{ backgroundColor: 'blue', color: 'white' }} > Click Me </button>` into plain HTML like `<button style="background-color:blue; color:white;" onclick="handleClick()">`. 
+any code **outside event handlers** (like `console.log()`) is executed by the **server** when rendering the component, in this step.
+
+
+so,
+ The inline styles (blue background, white text) are added directly into the HTML.
+& The server links to the external CSS file (buttonStyles.css), but does not apply the styles yet.
+
+the server doesn’t send the function body yet. It just adds `onclick="handleClick()"` in the HTML, but the actual **JavaScript code** is downloaded by the **browser** after the HTML is rendered.
+
+so, The server sends the pre-rendered HTML and a link to the external CSS file (buttonStyles.css) to the browser.
+
+The external CSS file (buttonStyles.css) is loaded by the browser, styling the button further (if needed).
+- Browser Displays Pre-rendered HTML/CSS Immediately
+The browser shows the page with the HTML and CSS immediately (no need to run JavaScript to see the layout or styling).
+The page is static at this point—no JavaScript is running yet (like the handleClick function or console.log()).
+- Hydration Phase Begins
+Once the pre-rendered HTML is displayed, the browser downloads the JavaScript (this includes the handleClick function and any other JavaScript logic).
+During the hydration phase, the browser attaches the JavaScript functionality to the HTML.
+JavaScript becomes "active": The handleClick event listener is attached to the button element. Now, the button can trigger the handleClick function when clicked.
+
+Now, the button is fully functional.
+
+
+ **so, Who attaches the event listener?**
+   - The **browser** attaches the **event listener**. After the HTML is displayed and the JavaScript is downloaded, the **browser executes** and attaches `handleClick` as the event listener, making the button interactive.
+
+
+
+User navigates to the page "/button", so the browser sends a request to the server. The server reads the corresponding component.jsx/page.jsx code and converts that code to plain HTML. In this phase, inline styles are attached as inline CSS directly to each element, and the event handler is added only as an attribute, like this: `<button style="background-color:blue; color:white;" onclick="handleClick()">`. The external CSS is linked to the HTML, and during this phase, any JavaScript code outside of an event handler function is executed on the server.
+
+Now, the server sends this HTML, along with the external CSS reference, to the browser (but no JavaScript code is sent yet, so the function body of `handleClick` is not sent to the browser yet). The browser receives the HTML, renders each element, and while downloading the external CSS, applies it as needed. Once the content is rendered by the browser, the browser downloads the JavaScript. Then the **browser executes** the JavaScript and attaches the `handleClick` function as the event listener, making the button interactive.
+
+Now, the button is fully functional.
+
