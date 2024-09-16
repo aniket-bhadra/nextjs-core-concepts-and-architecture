@@ -226,7 +226,7 @@ In both cases, the HTML is sent to the browser and rendered, but in **SSR**, the
    }
    ```
 
-   - The server automatically calls the API when rendering the component and injects the fetched data into the HTML before sending it to the browser.
+   - The server automatically calls the API when rendering the component and injects the fetched data into the HTML before sending it to the browser. 
 
 6. **Server Receives Request**:
 
@@ -260,6 +260,13 @@ However, if an API call happens inside a submit handler (which is triggered by a
 
 
 The server always runs `getServerSideProps` first. While the `fetch` call is waiting for data, the server doesn't move on to the component code. Once the data is fully received, the server runs the component and turns it into plain HTML using that data.
+
+ in Next.js 14, the function name can be anything. 
+ But in Next.js 13, the function name had to be getServerSideProps. `getServerSideProps` automatically passed the `props` object. the server automatically executed `getServerSideProps`.
+ 
+ In Next.js 14, you achieve the same by using `await` inside the component without needing `props`.
+  in Next.js 14, the server first goes to the component function, and from there, it calls `getData`. 
+ In Next.js 14, since server components run on the server, you can call the API directly in the component function. However, for readability and modularity, it's better to separate the API call into its own function, even though placing it directly in the component would work. Keeping it modular makes the code cleaner and easier to maintain.
 
 ## Why SSR is Better for SEO than CSR?
 SSR sends fully rendered HTML to the browser, so search engines can easily access and index the content. In CSR, the content is built dynamically by JavaScript after the page loads (when the browser receives the empty shell (like <div id="root"></div>.The content is then built dynamically by JavaScript after that initial load) from the server.), and some search engines might not wait for the JavaScript to execute or may struggle with indexing JavaScript-rendered content. This is why SSR is often considered better for SEO.
