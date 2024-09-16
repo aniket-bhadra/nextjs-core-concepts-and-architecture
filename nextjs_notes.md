@@ -264,3 +264,16 @@ The server always runs `getServerSideProps` first. While the `fetch` call is wai
 ## Why SSR is Better for SEO than CSR?
 SSR sends fully rendered HTML to the browser, so search engines can easily access and index the content. In CSR, the content is built dynamically by JavaScript after the page loads (when the browser receives the empty shell (like <div id="root"></div>.The content is then built dynamically by JavaScript after that initial load) from the server.), and some search engines might not wait for the JavaScript to execute or may struggle with indexing JavaScript-rendered content. This is why SSR is often considered better for SEO.
 
+### usecases: Server side component vs Client side component
+
+**Use Server-Side Components**:
+- When you need **data fetching at render time** (e.g., product pages with dynamic content).
+- For **SEO** purposes (e.g., blog posts, landing pages).
+- Use server-side components in Next.js for large data sets that require filtering or sorting before rendering, allowing the server to handle heavy processing and lighten the client load.
+
+**Use Client-Side Components**:
+- For **interactive elements** (e.g., forms, buttons).
+- When the **UI changes based on user actions** (e.g., filters, live search).
+- For **client-specific data** (e.g., user preferences, real-time updates).
+
+Keep server-side for content, client-side for interactivity.
