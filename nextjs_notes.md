@@ -155,3 +155,30 @@ builds the DOM dynamically, and then attaches event listeners to make it interac
 After the initial DOM is rendered (without JavaScript), the `useEffect` (React) or `onMounted` (Vue) callbacks are called. These callbacks might trigger a state update, which can modify the DOM. If a state update occurs, the component re-renders with the updated content. Once the final DOM is fully rendered (whether right away or after multiple re-renders due to state updates), only then does the browser attach event listeners, making the elements interactive.
 
 )
+
+### Plain HTML, CSS, and JavaScript:
+
+User navigates to a page (e.g., "/button"), and the browser sends a request to the server. The server sends back a complete HTML document with all the content already there, including inline and external CSS references. JavaScript, if any, is directly linked or embedded in the `<script>` tags within the HTML file. The browser parses the HTML, downloads and applies the external CSS, and renders the content. Once the JavaScript is downloaded, any event handlers (like `onclick="handleClick()"`) are immediately attached to elements, making the page interactive as soon as the JavaScript is fully executed.
+
+Now, the content is fully functional.
+
+### CSR vs plain html,css,js
+
+- CSR: Server sends `<div id="root"></div>`. Browser downloads JS, then creates `<button>Click Me</button>`.
+- Plain HTML: Server sends `<button style="background-color:blue;">Click Me</button>`, and the browser shows it immediately.
+
+CSR builds the page later, plain HTML shows it right away.
+
+### SSR vs plain html,css,js
+
+In SSR, content is generated on the server based on API calls, inline styles, and attaching external CSS references. In plain HTML/CSS/JS, a static file is sent directly to the browser. Yes, in SSR, the content is processed by the server first, but when the final HTML is sent to the browser, it’s no different from the HTML sent by a plain HTML/CSS/JS website. The final product is the same HTML.
+
+### Which is Faster?
+
+**Plain HTML/CSS/JS** generally has faster reloads since the browser gets the entire content upfront without needing to process or download additional JavaScript. SSR can also be fast, but CSR is usually slower because it waits for JavaScript to build the page.
+
+### Key Differences:
+
+- **Plain HTML/CSS/JS:** Server sends everything upfront (HTML, CSS, JS), so the browser displays it immediately.
+- **SSR (Server-Side Rendering):** Server sends pre-rendered HTML, and JavaScript is downloaded afterward to make it interactive (hydration phase).
+- **CSR (Client-Side Rendering):** Server sends an empty HTML shell, and the browser builds everything dynamically after downloading JavaScript.
