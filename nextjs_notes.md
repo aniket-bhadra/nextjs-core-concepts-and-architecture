@@ -182,3 +182,26 @@ In SSR, content is generated on the server based on API calls, inline styles, an
 - **Plain HTML/CSS/JS:** Server sends everything upfront (HTML, CSS, JS), so the browser displays it immediately.
 - **SSR (Server-Side Rendering):** Server sends pre-rendered HTML, and JavaScript is downloaded afterward to make it interactive (hydration phase).
 - **CSR (Client-Side Rendering):** Server sends an empty HTML shell, and the browser builds everything dynamically after downloading JavaScript.
+
+#### Q3: Is attaching event listeners done similarly in SSR, CSR, and plain HTML/CSS/JS?
+
+- **Answer:** Yes, in all three methods (SSR, CSR, and plain HTML/CSS/JS), attaching event listeners happens **after** the content is rendered by the browser:
+  - **SSR:** The HTML is pre-rendered, and then the browser downloads the JavaScript to attach event listeners.
+  - **CSR:** The browser first creates the elements from the JavaScript bundle, renders them, and then attaches the event listeners.
+  - **Plain HTML/CSS/JS:** The HTML and CSS are rendered first, and then JavaScript attaches the event listeners.
+
+In all cases, interactivity (via event listeners) is added **after** the HTML and CSS content has been rendered.
+
+
+
+In both cases, the HTML is sent to the browser and rendered, but in **SSR**, the content is **dynamic** (changes based on server-side logic), while in **plain HTML**, the content is **static** (always the same).
+
+### Summary of Execution in API calling:
+
+- **SSR**: Data fetching during render happens on the server, while submit handler API calls happen in the browser.
+- **CSR**: All API calls (both render and submit) happen in the browser.
+- **Plain HTML/CSS/JS**: API calls (like in a submit handler) happen in the browser, automatic data fetching on page render isn’t possible unless you manually add JavaScript logic to trigger it.(e.g., using `window.onload` or directly embedding a script).
+
+
+
+
