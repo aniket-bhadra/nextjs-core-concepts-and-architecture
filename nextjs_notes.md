@@ -260,3 +260,7 @@ However, if an API call happens inside a submit handler (which is triggered by a
 
 
 The server always runs `getServerSideProps` first. While the `fetch` call is waiting for data, the server doesn't move on to the component code. Once the data is fully received, the server runs the component and turns it into plain HTML using that data.
+
+## Why SSR is Better for SEO than CSR?
+SSR sends fully rendered HTML to the browser, so search engines can easily access and index the content. In CSR, the content is built dynamically by JavaScript after the page loads (when the browser receives the empty shell (like <div id="root"></div>.The content is then built dynamically by JavaScript after that initial load) from the server.), and some search engines might not wait for the JavaScript to execute or may struggle with indexing JavaScript-rendered content. This is why SSR is often considered better for SEO.
+
