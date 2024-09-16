@@ -205,3 +205,58 @@ In both cases, the HTML is sent to the browser and rendered, but in **SSR**, the
 
 
 
+
+5. **Example of SSR Data Fetching in Next.js**:
+
+   ```js
+   export async function getServerSideProps() {
+     const res = await fetch("https://api.example.com/products");
+     const data = await res.json();
+     return { props: { products: data } };
+   }
+
+   export default function Products({ products }) {
+     return (
+       <div>
+         {products.map((product) => (
+           <div key={product.id}>{product.name}</div>
+         ))}
+       </div>
+     );
+   }
+   ```
+
+   - The server automatically calls the API when rendering the component and injects the fetched data into the HTML before sending it to the browser.
+
+6. **Server Receives Request**:
+
+   - When a user requests the `/products` page, the server starts processing the request.
+
+7. **Server Runs `getServerSideProps`**:
+
+   - The server runs the `getServerSideProps` function before rendering the component.
+   - It fetches data from `https://api.example.com/products` using the `fetch` API.
+
+8. **Server Waits for API Response**:
+
+   - The server waits for the response from the API, then processes the data by calling `res.json()`.
+
+9. **Return Data as Props**:
+
+   - The data from the API is returned as `props` and passed to the `Products` component.
+
+10. **Server Renders Component with Fetched Data**:
+
+    - The server uses the `products` data to render the HTML, iterating through each product and creating `<div>` elements.
+
+11. **Server Sends Fully Rendered HTML**:
+
+    - The server sends the fully rendered HTML with the product list to the browser, where it is displayed.
+
+
+The server always executes `getServerSideProps`. Until the `getServerSideProps` function reaches the end of `}`, the server does not execute or read the component code. When the `fetch` API is awaiting inside `getServerSideProps`, the server pauses and does not process the component code. Only when the full data is received and the function returns does the server proceed to process the component and render the plain HTML using that data.
+
+However, if an API call happens inside a submit handler (which is triggered by a user action like a button click), that API call will always execute in the browser, even if the component is a server-side component. This is because the event handler runs on the client-side after the page has been rendered.
+
+
+The server always runs `getServerSideProps` first. While the `fetch` call is waiting for data, the server doesn't move on to the component code. Once the data is fully received, the server runs the component and turns it into plain HTML using that data.
