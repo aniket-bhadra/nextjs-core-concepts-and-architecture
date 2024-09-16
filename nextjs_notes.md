@@ -277,3 +277,22 @@ SSR sends fully rendered HTML to the browser, so search engines can easily acces
 - For **client-specific data** (e.g., user preferences, real-time updates).
 
 Keep server-side for content, client-side for interactivity.
+
+
+### "use client"
+In Next.js, by default, every component is server-side, meaning it's rendered on the server. When you declare "use client" at the top of a file, it converts that component and any imported modules or child components into client-side components. Client-side components are needed when handling interactivity, state management, or browser-specific APIs.
+
+However, even inside a client component, you can use Server Actions (like submitForm) to handle tasks such as secure data fetching or API interactions on the server. This allows you to reduce client bundle size and improve security by offloading sensitive operations to the server.
+
+
+To call a Server Action in a Client Component, create a new file and add the "use server" directive at the top of it. All exported functions within the file will be marked as Server Actions that can be reused in both Client and Server Components
+
+'use server'
+ 
+export async function create() {}
+
+now this can be used directly or as a prop as well--
+<button onClick={create}>Create</button>
+<ClientComponent createItemAction={create} />
+
+ Even when you import this function into a client component or pass it as a prop, the function marked with "use server" will always run on the server, not in the client.not in the browser, ensuring that server-side logic like data fetching or secure operations stay on the server.
