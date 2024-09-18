@@ -323,3 +323,18 @@ description: "this is the page 2",
 
 and can change that respective page's title and description
 
+
+### middleware
+Middleware allows you to run code before a request is completed.
+Middleware will be invoked for every route in your project, so to exculde specific routes, put this inside middleware.js--
+
+- match a single path 
+export const config = {
+  matcher: '/about/:path*',
+}
+
+- multiple paths 
+ export const config = {
+  matcher: ['/about/:path*', '/dashboard/:path*'],
+}
+- now middleware will exucte only for these included paths not for everypaths.
