@@ -153,6 +153,8 @@ After the initial DOM is rendered (without JavaScript), the `useEffect` (React) 
 
 )
 
+with this--- streaming--[straming](https://nextjs.org/docs/app/building-your-application/routing/loading-ui-and-streaming#what-is-streaming)
+
 ### Plain HTML, CSS, and JavaScript:
 
 User navigates to a page (e.g., "/button"), and the browser sends a request to the server. The server sends back a complete HTML document with all the content already there, including inline and external CSS references. JavaScript, if any, is directly linked or embedded in the `<script>` tags within the HTML file. The browser parses the HTML, downloads and applies the external CSS, and renders the content. Once the JavaScript is downloaded, any event handlers (like `onclick="handleClick()"`) are immediately attached to elements, making the page interactive as soon as the JavaScript is fully executed.
@@ -323,18 +325,18 @@ description: "this is the page 2",
 
 and can change that respective page's title and description
 
-
 ### middleware
+
 Middleware allows you to run code before a request is completed.
 Middleware will be invoked for every route in your project, so to exculde specific routes, put this inside middleware.js--
 
-- match a single path 
-export const config = {
-  matcher: '/about/:path*',
-}
+- match a single path
+  export const config = {
+  matcher: '/about/:path\*',
+  }
 
-- multiple paths 
- export const config = {
+- multiple paths
+  export const config = {
   matcher: ['/about/:path*', '/dashboard/:path*'],
-}
+  }
 - now middleware will exucte only for these included paths not for everypaths.
