@@ -131,15 +131,12 @@ Now, the button is fully functional.
 
 ### Server Side Component (SSR)
 
-User navigates to the page "/button", so the browser sends a request to the server. The server reads the corresponding component.jsx/page.jsx code and converts that code to plain HTML. In this phase, inline styles are attached as inline CSS directly to each element,The external CSS is linked to the HTML, and the event handler is added only as an attribute, like this: `<button style="background-color:blue; color:white;" onclick="handleClick()">`.  and during this phase, any JavaScript code outside of an event handler function is executed on the server.
+User navigates to the page "/button", so the browser sends a request to the server. The server reads the corresponding component.jsx/page.jsx code and converts that code to plain HTML. In this phase, inline styles are attached as inline CSS directly to each element,The external CSS is linked to the HTML, and the event handler is added only as an attribute, like this: `<button style="background-color:blue; color:white;" onclick="handleClick()">`. and during this phase, any JavaScript code outside of an event handler function is executed on the server.
 
 Now, the server sends this HTML, along with the external CSS reference, to the browser (but no JavaScript code is sent yet, so the function body of `handleClick` is not sent to the browser yet). The browser receives the HTML, renders each element, and while downloading the external CSS, applies it as needed. Once the content is rendered, the browser downloads the JavaScript and attaches the `handleClick` function as an event listener, making the button interactive.
 
-The button is now functional, and the event handler will execute only when triggered by user interaction (e.g., a button click). No other JavaScript runs in the browser unless an event occurs because all the JavaScript outside of event handlers was already executed on the server. Now, JavaScript only executes in the browser in response to user actions like clicks, form submissions, or API calls triggered by events. 
+The button is now functional, and the event handler will execute only when triggered by user interaction (e.g., a button click). No other JavaScript runs in the browser unless an event occurs because all the JavaScript outside of event handlers was already executed on the server. Now, JavaScript only executes in the browser in response to user actions like clicks, form submissions, or API calls triggered by events.
 (so, Even in a server-side component, The server only handles rendering the initial content, while the browser manages all event-driven actions.)
-
-
-
 
 ### Client-Side Rendering (React/Vue Components):
 
@@ -151,7 +148,7 @@ when a Next.js client-side component renders, it follows the same approach as Re
 builds the DOM dynamically, and then attaches event listeners to make it interactive.
 
 (
- 
+
 After the initial DOM is rendered (without JavaScript), the `useEffect` (React) or `onMounted` (Vue) callbacks are called. These callbacks might trigger a state update, which can modify the DOM. If a state update occurs, the component re-renders with the updated content. Once the final DOM is fully rendered (whether right away or after multiple re-renders due to state updates), only then does the browser attach event listeners, making the elements interactive.
 
 )
@@ -192,8 +189,6 @@ In SSR, content is generated on the server based on API calls, inline styles, an
 
 In all cases, interactivity (via event listeners) is added **after** the HTML and CSS content has been rendered.
 
-
-
 In both cases, the HTML is sent to the browser and rendered, but in **SSR**, the content is **dynamic** (changes based on server-side logic), while in **plain HTML**, the content is **static** (always the same).
 
 ### Summary of Execution in API calling:
@@ -201,10 +196,6 @@ In both cases, the HTML is sent to the browser and rendered, but in **SSR**, the
 - **SSR**: Data fetching during render happens on the server, while submit handler API calls happen in the browser.
 - **CSR**: All API calls (both render and submit) happen in the browser.
 - **Plain HTML/CSS/JS**: API calls (like in a submit handler) happen in the browser, automatic data fetching on page render isn’t possible unless you manually add JavaScript logic to trigger it.(e.g., using `window.onload` or directly embedding a script).
-
-
-
-
 
 5. **Example of SSR Data Fetching in Next.js**:
 
@@ -226,7 +217,7 @@ In both cases, the HTML is sent to the browser and rendered, but in **SSR**, the
    }
    ```
 
-   - The server automatically calls the API when rendering the component and injects the fetched data into the HTML before sending it to the browser. 
+   - The server automatically calls the API when rendering the component and injects the fetched data into the HTML before sending it to the browser.
 
 6. **Server Receives Request**:
 
@@ -253,72 +244,82 @@ In both cases, the HTML is sent to the browser and rendered, but in **SSR**, the
 
     - The server sends the fully rendered HTML with the product list to the browser, where it is displayed.
 
-
 The server always executes `getServerSideProps`. Until the `getServerSideProps` function reaches the end of `}`, the server does not execute or read the component code. When the `fetch` API is awaiting inside `getServerSideProps`, the server pauses and does not process the component code. Only when the full data is received and the function returns does the server proceed to process the component and render the plain HTML using that data.
 
 However, if an API call happens inside a submit handler (which is triggered by a user action like a button click), that API call will always execute in the browser, even if the component is a server-side component. This is because the event handler runs on the client-side after the page has been rendered.
 
-
 The server always runs `getServerSideProps` first. While the `fetch` call is waiting for data, the server doesn't move on to the component code. Once the data is fully received, the server runs the component and turns it into plain HTML using that data.
 
- in Next.js 14, the function name can be anything. 
- But in Next.js 13, the function name had to be getServerSideProps. `getServerSideProps` automatically passed the `props` object. the server automatically executed `getServerSideProps`.
- 
- In Next.js 14, you achieve the same by using `await` inside the component without needing `props`.
-  in Next.js 14, the server first goes to the component function, and from there, it calls `getData`. 
- In Next.js 14, since server components run on the server, you can call the API directly in the component function. However, for readability and modularity, it's better to separate the API call into its own function, even though placing it directly in the component would work. Keeping it modular makes the code cleaner and easier to maintain.
+in Next.js 14, the function name can be anything.
+But in Next.js 13, the function name had to be getServerSideProps. `getServerSideProps` automatically passed the `props` object. the server automatically executed `getServerSideProps`.
+
+In Next.js 14, you achieve the same by using `await` inside the component without needing `props`.
+in Next.js 14, the server first goes to the component function, and from there, it calls `getData`.
+In Next.js 14, since server components run on the server, you can call the API directly in the component function. However, for readability and modularity, it's better to separate the API call into its own function, even though placing it directly in the component would work. Keeping it modular makes the code cleaner and easier to maintain.
 
 ## Why SSR is Better for SEO than CSR?
+
 SSR sends fully rendered HTML to the browser, so search engines can easily access and index the content. In CSR, the content is built dynamically by JavaScript after the page loads (when the browser receives the empty shell (like <div id="root"></div>.The content is then built dynamically by JavaScript after that initial load) from the server.), and some search engines might not wait for the JavaScript to execute or may struggle with indexing JavaScript-rendered content. This is why SSR is often considered better for SEO.
 
 ### usecases: Server side component vs Client side component
 
 **Use Server-Side Components**:
+
 - When you need **data fetching at render time** (e.g., product pages with dynamic content).
 - For **SEO** purposes (e.g., blog posts, landing pages).
 - Use server-side components in Next.js for large data sets that require filtering or sorting before rendering, allowing the server to handle heavy processing and lighten the client load.
 
 **Use Client-Side Components**:
+
 - For **interactive elements** (e.g., forms, buttons).
 - When the **UI changes based on user actions** (e.g., filters, live search).
 - For **client-specific data** (e.g., user preferences, real-time updates).
 
 Keep server-side for content, client-side for interactivity.
 
-
 ### "use client"
+
 In Next.js, by default, every component is server-side, meaning it's rendered on the server. When you declare "use client" at the top of a file, it converts that component and any imported modules or child components into client-side components. Client-side components are needed when handling interactivity, state management, or browser-specific APIs.
 
 However, even inside a client component, you can use Server Actions (like submitForm) to handle tasks such as secure data fetching or API interactions on the server. This allows you to reduce client bundle size and improve security by offloading sensitive operations to the server.
 
-
 To call a Server Action in a Client Component, create a new file and add the "use server" directive at the top of it. All exported functions within the file will be marked as Server Actions that can be reused in both Client and Server Components
 
 'use server'
- 
+
 export async function create() {}
 
 now this can be used directly or as a prop as well--
 <button onClick={create}>Create</button>
 <ClientComponent createItemAction={create} />
 
- Even when you import this function into a client component or pass it as a prop, the function marked with "use server" will always run on the server, not in the client.not in the browser, ensuring that server-side logic like data fetching or secure operations stay on the server.
+Even when you import this function into a client component or pass it as a prop, the function marked with "use server" will always run on the server, not in the client.not in the browser, ensuring that server-side logic like data fetching or secure operations stay on the server.
 
+so, In a **server-side component**, event handlers generally run in the browser. However, if you pass a function from a file with `"use server"` at the top, that function (even when triggered by an event handler in the client) will **run on the server**, not in the browser. The browser sends the request to the server, and the function executes there.
 
- so, In a **server-side component**, event handlers generally run in the browser. However, if you pass a function from a file with `"use server"` at the top, that function (even when triggered by an event handler in the client) will **run on the server**, not in the browser. The browser sends the request to the server, and the function executes there.
-
-
-if you rely entirely on SSR in Next.js, the whole page would need to reload for any update, even for small changes. To avoid this, it's better to use client-side rendering (CSR) with AJAX or API calls for specific updates after the initial SSR load, which allows dynamic updates without full-page reloads. in Next.js, client-side rendering (CSR) handles this dynamic updates through AJAX or API calls after the initial SSR load. 
+if you rely entirely on SSR in Next.js, the whole page would need to reload for any update, even for small changes. To avoid this, it's better to use client-side rendering (CSR) with AJAX or API calls for specific updates after the initial SSR load, which allows dynamic updates without full-page reloads. in Next.js, client-side rendering (CSR) handles this dynamic updates through AJAX or API calls after the initial SSR load.
 so Next.js combines SSR for the initial page load, which improves speed and SEO, and AJAX for dynamically updating specific parts of the page without reloading the whole site. This creates a balance of performance and interactivity.
-Both Django and Express use SSR for full-page rendering but can integrate AJAX or JavaScript frameworks (e.g., React, Vue.js) for partial updates without reloading the whole page,but requires more setup 
+Both Django and Express use SSR for full-page rendering but can integrate AJAX or JavaScript frameworks (e.g., React, Vue.js) for partial updates without reloading the whole page,but requires more setup
 
 ### building APIs with Next.js
- if you rename the `api` folder or move the API files outside `app/api`, Next.js will not recognize them as API routes, and you'll likely encounter errors. The `app/api` structure is required for Next.js to locate and handle your API routes correctly.
 
- when the API route is hit, the server automatically calls the function (GET, POST, etc.) based on the request method and passes a req object containing request details.
+if you rename the `api` folder or move the API files outside `app/api`, Next.js will not recognize them as API routes, and you'll likely encounter errors. The `app/api` structure is required for Next.js to locate and handle your API routes correctly.
 
- NextResponse: It's a Next.js utility to build responses in a structured way (e.g., JSON). Similar to Express's res.json(), NextResponse.json() formats and returns JSON data.
+when the API route is hit, the server automatically calls the function (GET, POST, etc.) based on the request method and passes a req object containing request details.
 
- `req.headers` should be wrapped in `new Headers()` to ensure consistent and convenient access across different environments, as it standardizes header manipulation.
+NextResponse: It's a Next.js utility to build responses in a structured way (e.g., JSON). Similar to Express's res.json(), NextResponse.json() formats and returns JSON data.
 
- new URL(req.url);---- The `URL` constructor takes a URL string and returns an instance with methods and properties to access and manipulate different parts of the URL, including search parameters.
+`req.headers` should be wrapped in `new Headers()` to ensure consistent and convenient access across different environments, as it standardizes header manipulation.
+
+new URL(req.url);---- The `URL` constructor takes a URL string and returns an instance with methods and properties to access and manipulate different parts of the URL, including search parameters.
+
+### meta data
+
+in every page's at top, outside of the component funcition, i can put this --
+export const metadata = {
+title: "page 2",
+description: "this is the page 2",
+};
+
+and can change that respective page's title and description
+
