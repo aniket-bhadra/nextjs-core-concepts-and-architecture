@@ -1,3 +1,5 @@
+import GetData1 from "@/components/GetData";
+
 export default function Home() {
-  return <h1>NextJs</h1>;
+  return <GetData1 />;
 }
