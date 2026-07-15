@@ -284,3 +284,88 @@ Now take a component that does **not** have `"use client"`. In this case the ser
 So the rule is simple: a Next.js page always server-renders the initial HTML. `"use client"` tells the framework "also pack this component's code for the client, and make it interactive through hydration." Without that directive, the component lives only on the server.
 
 The one exception, with a caveat: you can force a component to behave as true CSR (skipping server-rendering of that subtree's actual content, and building it client-side instead) using `dynamic(() => import('./Component'), { ssr: false })`. But this only works when the `dynamic()` call is made **inside a Client Component** — `next/dynamic` with `ssr: false` is explicitly disallowed directly inside a Server Component and will throw an error if you try. In practice, this means wrapping the dynamically-imported component in a small `"use client"` wrapper file, then importing *that* wrapper from your Server Component. With that wrapper in place, this is the one way to get the pure CSR path inside Next.js.
+
+
+## Plain HTML, CSS, and JavaScript (the third comparison point)
+
+Alongside SSR and CSR, it helps to place a plain (non-React) HTML/CSS/JS page as a baseline, since it skips concepts covered so far entirely.
+
+The user navigates to a page, the browser requests it, and the server sends back a complete, already-finished HTML document — all content present, inline and external CSS referenced, and any JavaScript linked via `<script>` tags or embedded directly. The browser parses this HTML and renders it immediately. Once the linked JS downloads and executes, any event handlers get attached to elements — and this is the one case in this whole note where a literal `onclick="..."` HTML attribute genuinely exists as written text in the markup, because this isn't React. There is no React element tree, no Fiber tree, no matching-against-existing-DOM step of any kind here — the script just runs `element.onclick = handleClick` (or equivalent) directly against DOM nodes that are already sitting there.
+
+**Q: In plain HTML/JS, the browser attaches the event listener directly by running code like `element.onclick = handleClick`. Why can't React do the same thing when it sends HTML to the browser?**
+
+In plain HTML/JS, a human wrote the wiring by hand, targeting a specific known element:
+
+```js
+document.getElementById("myButton").onclick = handleClick;
+```
+
+That code explicitly says which DOM node (`#myButton`) gets which function (`handleClick`). You typed that mapping yourself. The browser doesn't need to figure anything out — it just executes the instruction you gave it.
+
+In React, no such instruction exists anywhere in your code. You never write `document.getElementById(...).onclick = ...`. You only write JSX:
+
+```jsx
+<button onClick={handleClick}>Click Me</button>
+```
+
+This JSX doesn't say *which* DOM node to attach to — it just describes structure ("there should be a button here, with this handler"). There's no line of code anywhere that says "grab the 3rd `<button>` in the DOM and attach `handleClick` to it." That mapping isn't written explicitly — it only exists implicitly, encoded in the *position* of that JSX inside your component tree.
+
+So when the browser has the server-rendered HTML sitting there and wants to wire up `handleClick`, it has a problem the plain-HTML case never has: it doesn't know which specific DOM node corresponds to which JSX. There's no ID, no selector, no explicit target written by you.
+
+The only way to recover that mapping is to actually run the component function again (Section 0's element-tree process), rebuild the structure, and walk it in the same order the DOM was built in — matching "this is the 1st button in my rebuilt structure" to "this is the 1st button in the real DOM." That structural, position-by-position matching is the Fiber/hydration process (Sections 3–5).
+
+**The deeper reason — even a "magic" listener shortcut wouldn't be enough, because of state**
+
+Even if we hand-waved the listener-attachment problem away entirely — say the browser could magically know "this DOM node = this handler" with zero matching step — React would *still* need Fiber, for a completely separate reason: **state has to live somewhere, and it has to survive across re-renders.**
+
+Take `useState`:
+
+```jsx
+function Counter() {
+  const [count, setCount] = useState(0);
+  return <button onClick={() => setCount(count + 1)}>{count}</button>;
+}
+```
+
+Where does `count` actually live between renders? Not in the DOM — the DOM only ever knows "text content is currently `0`." Not in the React element object either, that's a disposable object, thrown away and rebuilt fresh on every single render. If state lived there, it would reset to its initial value every time `Counter()` ran again.
+
+State lives on the **Fiber**. The Fiber is the thing that persists across renders — the same Fiber node is reused render after render, holding `count`'s current value in between calls (React stores hook state as a linked list on the Fiber). When you click and `setCount` runs, React reruns `Counter()` and gets a *new* element object (as always, per Section 0) — but it matches that new element to the *same, persistent* Fiber, and reads `count`'s stored value off that Fiber for this render. That persistence is the only reason a counter doesn't silently reset to `0` on every re-render.
+
+So: even in a hypothetical world with a magic listener-attach shortcut, React would still need Fiber (or something functionally identical) purely to have somewhere durable to hold state, effects, and "what happened last render" between one render and the next. The listener-matching problem (above) and the state-persistence problem (this section) are two separate, independent justifications for the same piece of machinery — Fiber solves both at once, but either one alone would already require it.
+
+### CSR vs Plain HTML/CSS/JS
+
+- **CSR:** server sends `<div id="root"></div>`; browser downloads JS, then builds `<button>Click Me</button>` from scratch, exactly as walked through in the CSR section.
+- **Plain HTML:** server sends `<button style="background-color:blue;">Click Me</button>` already complete; the browser shows it immediately, no JS required just to see it.
+
+CSR builds the page later, once JS runs; plain HTML shows it right away, before any JS runs at all.
+
+### SSR vs Plain HTML/CSS/JS
+
+Both send back HTML that's already visible on arrival, and the resulting markup looks broadly similar. But they're not identical: React's SSR output can include hydration boundary markers — comment nodes around Suspense boundaries, for instance — that plain hand-written HTML never has, because plain HTML has no hydration step to mark boundaries for. That's also the core difference in behavior: SSR output still needs the full hydration walkthrough (Sections 3–5 of this note) before it's interactive, while plain HTML with inline `onclick` attributes is interactive the moment the script tag finishes running — no separate matching-against-DOM pass required, since there's no React element tree or Fiber tree to reconcile against real DOM in the first place.
+
+### Which is Faster?
+
+**Plain HTML/CSS/JS** generally has the fastest path to interactivity — no hydration walk at all, inline handlers work as soon as the script executes. **SSR** is close behind: content is visible immediately, same as plain HTML, but there's a hydration delay (Sections 3–5) before it's actually interactive. **CSR** is usually slowest to show *anything* at all, since — per the CSR section — the browser has to download and run JS just to build the page's very first paint, not merely to make it interactive.
+
+### Key Differences (three-way)
+
+- **Plain HTML/CSS/JS:** server sends everything upfront; browser displays and wires up interactivity directly, no element tree, no Fiber tree, no matching step.
+- **SSR:** server sends pre-rendered HTML (no handlers, per the SSR walkthrough); JS downloads afterward and the hydration process links Fibers to that existing DOM to add interactivity.
+- **CSR:** server sends a near-empty shell; the browser builds the entire element tree, Fiber tree, and DOM from scratch after JS downloads, per the CSR section.
+
+In both SSR and plain HTML, the browser receives real content, not an empty shell. SSR content is typically **dynamic** — computed per request from server-side logic/data — while plain static HTML is usually **static**, though this is a common pattern rather than a hard rule (SSR can serve unchanging content too — see SSG, below).
+
+### Event Listeners in SSR, CSR, and Plain HTML/CSS/JS
+
+- **SSR:** HTML is pre-rendered and visible immediately; hydration (Sections 3–5) matches Fibers to the existing DOM and attaches one delegated listener at the root.
+- **CSR:** the browser builds elements, Fibers, and DOM from scratch (no existing DOM to match against, per the CSR section), then attaches the same kind of delegated listener as part of that same initial render.
+- **Plain HTML/CSS/JS:** no delegation, no Fiber — the browser's JS engine attaches literal per-element `onclick`-style handlers once the script executes.
+
+In all three cases, real interactivity only exists once the relevant JS has actually run — what differs is the mechanism (one delegated root listener via Fiber links, vs. individual native listeners with no React machinery involved at all).
+
+### Summary of API Calling Execution
+
+- **SSR:** data fetching during render happens on the server (as in the "Server: the initial request" section); handlers triggered by user actions (clicks, submits) run in the browser, same as always.
+- **CSR:** all API calls — both on initial render and inside event handlers — happen in the browser.
+- **Plain HTML/CSS/JS:** API calls inside a handler happen in the browser; there's no built-in "fetch data automatically on page load" mechanism — you'd have to trigger that manually, e.g. a `<script>` that runs on load.
