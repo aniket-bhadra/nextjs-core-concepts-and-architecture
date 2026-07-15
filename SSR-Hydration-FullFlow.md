@@ -229,3 +229,58 @@ This is what "hydration completing" actually buys you: not new DOM, not new visu
 5. React builds Fiber nodes from that new tree, node by node, matching each host element to the corresponding existing real DOM node and linking them (instead of recreating DOM).
 6. React attaches one delegated event listener at the root, using the Fiber links to route future clicks to the correct handler.
 7. Only after all of this — the button is finally interactive.
+
+
+## CSR: pure client-side rendering
+
+Same foundational rules as the JSX/React-element foundation, the browser-DOM-construction step, the hydration walkthrough, the Fiber section, and event delegation all apply here — nothing new to relearn, just a different starting condition. The one thing that changes: there's no pre-existing server-rendered DOM to match against, so wherever the Fiber section said "check if a DOM node already exists, reuse it if so," CSR simply never has that option — it always takes the "create new" branch.
+
+1. User navigates to the page.
+2. Browser sends a request to the server.
+3. The server still has to cross the network boundary (that rule from the JSX/React-element foundation doesn't go away just because there's less to send) — but this time there's essentially no component tree to render at all. The server just sends a near-empty HTML shell: `<div id="root"></div>`. No `Button.jsx`, no `App.jsx`, nothing was executed server-side to produce this.
+4. The browser's HTML parser reads that string and builds one real DOM object from it — an empty `HTMLDivElement` (same parsing mechanism described in "what the browser has at this point," just with far less content to build).
+5. Browser downloads the JS bundle (React/Vue + your component logic).
+6. React calls `createRoot(rootDiv).render(<App />)`. This kicks off the JSX/React-element foundation's A→D process — JSX → element tree, components expanded, host elements as leaves — but this is the only time this tree gets built; there is no server-side version of it to compare against. Since this all runs in the browser, there's no network boundary to cross at this step, so every function prop (`onClick`, etc.) is present and intact in these elements, same as during hydration in the SSR case.
+7. React builds Fiber nodes from this tree the same way the Fiber section describes — one node at a time, interleaved, not as separate passes. But for every host element, the "does a matching DOM node already exist?" check always comes back no (there's nothing under `#root` yet), so React takes the create-new branch every time: `document.createElement(...)`, append it, move to the next node. This is real DOM construction from scratch — not the process of comparing a new tree against something that already exists and working out the minimal set of changes needed (that comparison-and-patching process is what's usually meant by "reconciliation") — which is exactly why this step is not called hydration. Hydration specifically means matching new render output against DOM the server already produced; here there's nothing server-produced to match against, so the term doesn't apply.
+8. Once the tree is built and every Fiber is linked to its (newly created) DOM node, React attaches interactivity exactly as described in event delegation — one delegated event listener at the root, using the Fiber links to route clicks to the right handler. Same mechanism, no difference from the hydration case at this point.
+9. After this initial render, `useEffect` (React) / `onMounted` (Vue) callbacks fire — same as they would post-hydration in the SSR path. If one of them triggers a state update, React already has a Fiber tree at that point, so it builds a fresh element tree and compares it node-by-node against that existing Fiber tree, figuring out exactly what changed and updating only those parts of the real DOM (rather than rebuilding anything from scratch). Event listeners already attached in the previous step stay attached — React doesn't tear them down and reattach them on every re-render.
+
+Server: React code → React element tree → HTML string (no Fiber involved at all on the server side).
+Client: React code → React element tree → Fiber tree → real DOM (either linked/reused during hydration, or created fresh during CSR, or updated in-place during a later re-render).
+
+**Where all this fits in a real Next.js app ?**
+
+Take a Next.js home page:
+
+```jsx
+// Page.jsx (Server Component – no directive)
+import Counter from './Counter';
+
+export default function Page() {
+  return (
+    <div>
+      <h1>My Page</h1>
+      <Counter />
+    </div>
+  );
+}
+```
+
+```jsx
+// Counter.jsx
+'use client';
+import { useState } from 'react';
+
+export default function Counter() {
+  const [count, setCount] = useState(0);
+  return <button onClick={() => setCount(count + 1)}>{count}</button>;
+}
+```
+
+When a request comes in, the server renders the whole thing — `Page` and `Counter` — into a React element tree, then converts that tree to an HTML string (dropping event handlers, as always). That HTML is sent to the browser. The browser parses the string, builds real DOM objects, and the page is visible immediately. Meanwhile, the browser downloads the JS bundle. Because `Counter` is marked `"use client"`, its code is included in that bundle. React then runs on the client: it rebuilds the element tree for the interactive part, creates/updates a Fiber tree, links fibers to the already-existing DOM nodes, and attaches event listeners via delegation. Now the button works — state updates, effects, re-renders — the full client-side life. This is SSR + hydration for the `"use client"` subtree. It never behaves like raw CSR where an empty `<div>` is sent; the server always sends the actual button markup.
+
+Now take a component that does **not** have `"use client"`. In this case the server still renders it into HTML and sends it to the browser. But its JavaScript is **not** shipped to the client. React never runs it on the client side — no hydration, no state, no event handlers, no re-renders. The HTML is static and stays that way. That's a Server Component.
+
+So the rule is simple: a Next.js page always server-renders the initial HTML. `"use client"` tells the framework "also pack this component's code for the client, and make it interactive through hydration." Without that directive, the component lives only on the server.
+
+The one exception, with a caveat: you can force a component to behave as true CSR (skipping server-rendering of that subtree's actual content, and building it client-side instead) using `dynamic(() => import('./Component'), { ssr: false })`. But this only works when the `dynamic()` call is made **inside a Client Component** — `next/dynamic` with `ssr: false` is explicitly disallowed directly inside a Server Component and will throw an error if you try. In practice, this means wrapping the dynamically-imported component in a small `"use client"` wrapper file, then importing *that* wrapper from your Server Component. With that wrapper in place, this is the one way to get the pure CSR path inside Next.js.
