@@ -369,3 +369,41 @@ In all three cases, real interactivity only exists once the relevant JS has actu
 - **SSR:** data fetching during render happens on the server (as in the "Server: the initial request" section); handlers triggered by user actions (clicks, submits) run in the browser, same as always.
 - **CSR:** all API calls — both on initial render and inside event handlers — happen in the browser.
 - **Plain HTML/CSS/JS:** API calls inside a handler happen in the browser; there's no built-in "fetch data automatically on page load" mechanism — you'd have to trigger that manually, e.g. a `<script>` that runs on load.
+
+
+## SSR vs SSG
+
+Everything through the "Fiber" and "event delegation" sections describes *how* hydration works, mechanically, once the browser has HTML to hydrate. SSR and SSG are two different answers to a separate question: *when* does the server actually generate that HTML?
+
+- **SSR:** the server runs the full render (the "Server: the initial request" process) **fresh, on every single incoming request**. Sequence: user requests page → server runs React → fresh HTML generated → HTML sent to browser → browser hydrates it (Sections 3–5, unchanged).
+- **SSG:** the server runs that same render process only **once, at build time** (`npm run build`) — not per request. The resulting static HTML file is saved. From then on, every request is served that same saved file — by the server or a CDN — with React never running again on the server for it. The browser still goes through the exact same hydration process (Sections 3–5) once that HTML arrives; hydration doesn't care whether the HTML it's matching against was generated a millisecond ago (SSR) or during a build last week (SSG) — the mechanics are identical either way.
+- **CSR**, by contrast, has no HTML worth hydrating at all — the server sends the near-empty shell described in the CSR section, so there's nothing to match Fibers against; React does its from-scratch initial render instead.
+
+**When to use which:**
+- Use **SSR** when data changes frequently and/or different users see different content — e.g. a dashboard.
+- Use **SSG** when content rarely changes and everyone sees the same thing — e.g. blog posts.
+
+**Why not just always use SSR?** Say 1 million users hit your page. With SSR, that's 1 million separate requests, each one re-running the full server-side render process described earlier — expensive, repeated work for identical output if the content doesn't actually change per user. With SSG, that render happens exactly once at build time; all 1 million requests afterward are just the server (or CDN) handing out the same already-generated file — far cheaper, since no React execution happens per request. The client-side outcome is the same either way: the page still fully hydrates and becomes interactive, with all of React's client-side capabilities intact — SSG just avoids paying the server-render cost repeatedly to get there.
+
+(Worth knowing as a middle ground: **Incremental Static Regeneration (ISR)** lets a statically-generated page be regenerated on the server after a configurable time interval — Next.js's `revalidate` option — combining SSG's low per-request cost with periodic freshness, without going back to full per-request SSR.)
+
+---
+
+## How Hooks and Event Handlers Behave During SSR & Hydration
+
+`onClick` is a prop → travels with the element tree on both server and client → dropped only at the HTML-string-conversion step on the server → survives intact on the client → ends up wired to the host fiber for event delegation.
+
+`useState` and `useEffect` are **not** props on any element. They're hook calls that happen during the execution of the component function, so they don't exist on the element tree at all — neither on the server nor on the client.
+
+So when the component runs on server and client, are all these state things skipped? No — they run on **both** the server and the client. The key is where their results actually live.
+
+`useState(0)` runs on the server. It returns `[0, setCount]`. The number `0` gets used to produce the initial HTML (the button text). The setter (`setCount`) is captured inside the `onClick` handler, which is a prop on the `<button>` element in the element tree. When React serializes the tree to an HTML string, the handler — and everything inside it, including the setter — is dropped completely.
+
+On the client, `useState(0)` runs again, returning a fresh `[0, setCount]`. This time, the handler (with the setter inside it) stays in memory and gets wired up for interactivity. The state value and the setter are both stored inside the **Counter component's fiber**, not inside the element tree. The handler itself is stored on the **host fiber** (the button's fiber). But because that handler is a closure that captured the setter, the connection works like this: when a click happens, React grabs the handler from the host fiber, calls it, and the handler calls `setCount`, which knows exactly which Counter fiber's state to update. So the setter lives in the component fiber, the handler lives in the host fiber, and the closure is the bridge between them.
+
+useEffect runs its callback only on the client. On the server, it registers the effect but never executes it, then discards it during serialization. 
+On the client, the callback does not fire immediately after the DOM is updated. Instead, React schedules it to run asynchronously, after the browser has painted the screen. That’s what makes useEffect suitable for side effects that don’t need to block the user from seeing the latest UI (like fetching data, setting up subscriptions). If you ever need code that runs synchronously right after DOM mutations and before the paint (e.g., measuring layout, synchronously modifying the DOM to avoid a flicker), React provides useLayoutEffect — that’s the one that fires in the “immediately after DOM updates” moment and before the paint.
+
+useLayoutEffect: DOM is updated → callback runs (synchronously, blocking paint) → browser paints.
+
+useEffect: DOM is updated → browser paints → callback runs (asynchronously, non‑blocking).
