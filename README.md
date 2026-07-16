@@ -4,7 +4,7 @@
 
 1. [Why Use Next.js Over React?](#why-use-nextjs-over-react)
 2. [Next.js Files and Folders Breakdown](#nextjs-files-and-folders-breakdown)
-   - [How layout.js Works](#how-layoutjs-works)
+   - [How `layout.js` Works](#how-layoutjs-works)
    - [Key Takeaway](#key-takeaway)
 3. [Next.js Routing](#nextjs-routing)
    - [Route Groups](#route-groups)
@@ -13,16 +13,24 @@
    - [Optional Catch-All Routes](#optional-catch-all-routes)
    - [Search Params on the Client Side](#search-params-on-the-client-side)
    - [Parallel Routes](#parallel-routes)
-4. [Server-Side Components and SSR](#server-side-components-and-ssr)
-   - [How SSR Works Step by Step](#how-ssr-works-step-by-step)
-   - [Client-Side Rendering (React/Vue Components)](#client-side-rendering-reactvue-components)
-   - [Plain HTML, CSS, and JavaScript](#plain-html-css-and-javascript)
-   - [CSR vs Plain HTML/CSS/JS](#csr-vs-plain-htmlcssjs)
-   - [SSR vs Plain HTML/CSS/JS](#ssr-vs-plain-htmlcssjs)
-   - [Which is Faster?](#which-is-faster)
-   - [Key Differences](#key-differences)
-   - [Event Listeners in SSR, CSR, and Plain HTML/CSS/JS](#event-listeners-in-ssr-csr-and-plain-htmlcssjs)
-   - [Summary of API Calling Execution](#summary-of-api-calling-execution)
+4. [SSR · CSR · SSG · Hydration & Server Components](./ssr-csr-ssg-hydration-and-server-components.md)
+   - [0. Foundation: what JSX actually becomes (React Elements)](./ssr-csr-ssg-hydration-and-server-components.md#0-foundation-what-jsx-actually-becomes-react-elements)
+   - [1. Server: the initial request](./ssr-csr-ssg-hydration-and-server-components.md#1-server-the-initial-request)
+   - [2. What the browser has at this point](./ssr-csr-ssg-hydration-and-server-components.md#2-what-the-browser-has-at-this-point)
+   - [3. Hydration begins](./ssr-csr-ssg-hydration-and-server-components.md#3-hydration-begins)
+   - [4. Fiber — how React actually tracks and matches things](./ssr-csr-ssg-hydration-and-server-components.md#4-fiber--how-react-actually-tracks-and-matches-things)
+   - [5. Making it interactive: event delegation](./ssr-csr-ssg-hydration-and-server-components.md#5-making-it-interactive-event-delegation)
+   - [Recap — the full order of events](./ssr-csr-ssg-hydration-and-server-components.md#recap--the-full-order-of-events)
+   - [CSR: pure client-side rendering](./ssr-csr-ssg-hydration-and-server-components.md#csr-pure-client-side-rendering)
+   - [Plain HTML, CSS, and JavaScript](./ssr-csr-ssg-hydration-and-server-components.md#plain-html-css-and-javascript-the-third-comparison-point)
+   - [CSR vs Plain HTML/CSS/JS](./ssr-csr-ssg-hydration-and-server-components.md#csr-vs-plain-htmlcssjs)
+   - [SSR vs Plain HTML/CSS/JS](./ssr-csr-ssg-hydration-and-server-components.md#ssr-vs-plain-htmlcssjs)
+   - [Which is Faster?](./ssr-csr-ssg-hydration-and-server-components.md#which-is-faster)
+   - [Key Differences (Three-Way)](./ssr-csr-ssg-hydration-and-server-components.md#key-differences-three-way)
+   - [Event Listeners in SSR, CSR, and Plain HTML/CSS/JS](./ssr-csr-ssg-hydration-and-server-components.md#event-listeners-in-ssr-csr-and-plain-htmlcssjs)
+   - [Summary of API Calling Execution](./ssr-csr-ssg-hydration-and-server-components.md#summary-of-api-calling-execution)
+   - [SSR vs SSG](./ssr-csr-ssg-hydration-and-server-components.md#ssr-vs-ssg)
+   - [How Hooks and Event Handlers Behave During SSR & Hydration](./ssr-csr-ssg-hydration-and-server-components.md#how-hooks-and-event-handlers-behave-during-ssr--hydration)
 5. [Data Fetching in Next.js](#data-fetching-in-nextjs)
    - [Pages Router vs App Router Data Fetching](#pages-router-vs-app-router-data-fetching)
 6. [Why SSR is Better for SEO than CSR](#why-ssr-is-better-for-seo-than-csr)
@@ -32,7 +40,6 @@
 9. [Building APIs with Next.js](#building-apis-with-nextjs)
 10. [Metadata](#metadata)
 11. [Middleware / Proxy](#middleware--proxy)
-
 ---
 
 ## Why Use Next.js Over React?
@@ -190,90 +197,8 @@ Parallel routes help when you need to display multiple sections at once, while n
 
 ---
 
-## Server-Side Components and SSR
-
-### How SSR Works Step by Step
-
-1. The user navigates to a page (e.g., `/button`).
-2. The browser sends a request to the server asking for the content.
-3. The server (running Next.js) reads the `Button.jsx` code.
-4. The server does the following:
-   - Renders the component tree into plain HTML. For example, `<button onClick={handleClick} style={{ backgroundColor: 'blue', color: 'white' }}>Click Me</button>` becomes `<button style="background-color:blue; color:white;">Click Me</button>`.
-   - **React does not write `onclick="..."` attributes into the server-rendered HTML at all.** Unlike raw HTML, React never serializes event handlers as HTML attributes — SSR output is pure markup with zero handler wiring. `handleClick` is not sent as a string or attribute; the function only exists in the JS bundle, which is downloaded and executed separately.
-   - Any code **outside a function passed to an event prop** (like a top-level `console.log()`, or a Server Component's own render logic) is executed by the server during this rendering step.
-   - Inline styles are added directly into the HTML.
-   - The server links to the external CSS file (`buttonStyles.css`) but does not apply the styles itself — the browser applies it once downloaded.
-5. The server sends the pre-rendered HTML and a link to the external CSS file to the browser.
-6. The external CSS file is loaded by the browser, applying further styles.
-7. **Browser displays pre-rendered HTML/CSS immediately.** The page is visible at this point, but not yet interactive — clicking the button does nothing until hydration completes.
-8. **Hydration phase begins.** The browser downloads the JS bundle (React + your component code) and calls `hydrateRoot()`. React re-runs your component functions client-side to build an in-memory tree, then walks that tree against the existing server-rendered DOM node-by-node. Instead of recreating matching nodes, it reuses them and attaches its internal instrumentation — including a single delegated event listener at the root of the app, not one listener per element — so that clicks anywhere get routed to the right handler. Only after this walk completes is the button actually interactive.
-
-**Who attaches the event listener?**
-
-The browser's React runtime attaches it, during hydration — as one delegated listener at the app root (React's synthetic event system), not by wiring up `onclick="..."` per element (there was never such an attribute to wire up).
-
-**Full summary of SSR:**
-
-The user navigates to `/button`, so the browser sends a request to the server. The server reads the corresponding `component.jsx` / `page.jsx` code and renders it to plain HTML, with inline styles attached directly to each element and external CSS linked via `<link>`. No event-handler markup is embedded anywhere in this HTML — React SSR output never contains `onclick` attributes. Any component code that runs during rendering (outside of event-handler functions) executes on the server during this phase.
-
-The server then sends this HTML, along with the external CSS reference, to the browser. No JavaScript logic is sent as part of the HTML — the browser receives markup, renders it, downloads and applies the external CSS, and displays the (currently non-interactive) page. The browser then downloads the JS bundle and runs `hydrateRoot()`, which re-executes the component render logic client-side, reconciles it against the existing DOM, and attaches event handling. Only then is the button functional.
-
-Critically, hydration is **not conditional on user interaction** — it runs automatically and immediately once the JS bundle loads, regardless of whether the user has clicked anything. `useEffect` hooks also fire right after this initial client-side render/hydration completes, with no click required. The only code that's genuinely gated behind a user action is the body of an actual event handler (`onClick`, `onSubmit`, etc.).
-
-> Even in a Server Component, the server only handles rendering the initial content; the browser (via hydration) is what wires up all event-driven interactivity afterward.
-
-### Client-Side Rendering (React/Vue Components)
-
-The user navigates to the page, and the browser sends a request for the React/Vue app. The server sends a mostly empty HTML file with a `div` (like `<div id="root"></div>`). No content is present in the HTML at this point. The browser receives this empty HTML and starts downloading the JavaScript bundle, which includes both the React/Vue library and the app's component logic. As the browser downloads and executes the JavaScript, it builds the DOM dynamically — creating elements like `button`, `h1`, `div`, and `main`, applying both inline and external CSS as it goes. During this process, any component code outside of an event handler (e.g., a top-level `console.log`) is executed immediately by the browser. Once the DOM is fully rendered, the browser attaches event handlers (like `onClick`) to the elements, making them interactive. Note there is no "hydration" step here in the technical sense — hydration specifically means reconciling new render output against DOM that the server already produced. In CSR there's nothing to reconcile against; React is creating everything from scratch via `createRoot().render()`.
-
-When a Next.js Client Component renders (i.e., a component marked `"use client"` with no server-rendered markup for it to attach to), it follows broadly the same idea — though in a full Next.js app, the root shell itself is still typically server-rendered, so pure CSR-from-empty-div is more characteristic of a plain Create React App / Vite SPA than of Next.js's default behavior.
-
-Once the initial render completes, `useEffect` (React) or `onMounted` (Vue) callbacks fire. These callbacks might trigger a state update, which can modify the DOM, causing a re-render. Event listeners, once attached after the first render, remain attached across subsequent re-renders (React doesn't re-attach them per state update).
-
-For more on streaming: [Streaming in Next.js](https://nextjs.org/docs/app/building-your-application/routing/loading-ui-and-streaming#what-is-streaming)
-
-### Plain HTML, CSS, and JavaScript
-
-The user navigates to a page (e.g., `/button`), and the browser sends a request to the server. The server sends back a complete HTML document with all the content already present, including inline and external CSS references. JavaScript, if any, is directly linked or embedded in `<script>` tags within the HTML file. The browser parses the HTML, downloads and applies the external CSS, and renders the content. Once the JavaScript is downloaded and executed, any event handlers (like `onclick="handleClick()"`) are attached to elements — this is the one case where a literal `onclick="..."` HTML attribute genuinely exists, because this isn't React.
-
-### CSR vs Plain HTML/CSS/JS
-
-- **CSR:** Server sends `<div id="root"></div>`. Browser downloads JS, then creates `<button>Click Me</button>`.
-- **Plain HTML:** Server sends `<button style="background-color:blue;">Click Me</button>`, and the browser shows it immediately.
-
-CSR builds the page later; plain HTML shows it right away.
-
-### SSR vs Plain HTML/CSS/JS
-
-In SSR, content is generated on the server based on API calls and component logic, with inline styles and external CSS references attached. In plain HTML/CSS/JS, a static file is sent directly to the browser. The resulting markup looks broadly similar in both cases, but React's SSR output isn't byte-for-byte identical to hand-written static HTML — it can include reconciliation markers (e.g. comment nodes around Suspense boundaries) that plain static HTML wouldn't have, and it still requires a hydration pass to become interactive, whereas plain HTML with inline `onclick` attributes is "interactive" as soon as it's parsed (no separate reconciliation step needed).
-
-### Which is Faster?
-
-**Plain HTML/CSS/JS** generally has the fastest path to an interactive page, since there's no separate hydration/reconciliation step — inline handlers work as soon as the script tag runs. SSR is close behind: content is visible immediately, but there's a hydration delay before it's interactive. CSR is usually slowest to show *anything*, since it waits for JS to download and run before building the page at all.
-
-### Key Differences
-
-- **Plain HTML/CSS/JS:** Server sends everything upfront (HTML, CSS, JS), so the browser displays and wires up interactivity with no separate reconciliation pass.
-- **SSR (Server-Side Rendering):** Server sends pre-rendered HTML; JavaScript is downloaded afterward and hydration reconciles it against that HTML to add interactivity.
-- **CSR (Client-Side Rendering):** Server sends an empty HTML shell, and the browser builds everything dynamically after downloading JavaScript.
-
-In both SSR and plain HTML, the HTML is sent to the browser and rendered. In SSR, the content is typically **dynamic** (computed per-request from server-side logic/data), while in plain static HTML, the content is usually **static**. This is a common pattern, not an inherent rule — SSR *can* serve unchanging content too.
-
-### Event Listeners in SSR, CSR, and Plain HTML/CSS/JS
-
-- **SSR:** The HTML is pre-rendered and visible immediately; the browser downloads JS and runs hydration, which reconciles against the existing DOM and attaches a delegated event listener at the root.
-- **CSR:** The browser creates the elements from the JavaScript bundle (no pre-existing DOM to reconcile against), then attaches event handling as part of that same render.
-- **Plain HTML/CSS/JS:** The HTML and CSS are rendered first, and then the browser's JS engine attaches the literal `onclick`-style handlers once the script executes.
-
-In all cases, meaningful interactivity is only available once the relevant JS has executed — the exact mechanism (delegated listener via hydration vs. per-element listener via plain script) differs.
-
-### Summary of API Calling Execution
-
-- **SSR:** Data fetching during render happens on the server. Handlers triggered by user actions (form submits, clicks) run in the browser.
-- **CSR:** All API calls (both on initial render and in event handlers) happen in the browser.
-- **Plain HTML/CSS/JS:** API calls (like in a submit handler) happen in the browser. Automatic data fetching on page load isn't built in — you'd trigger it manually, e.g. via a `<script>` that runs on load.
-
----
+## SSR · CSR · SSG · Hydration & Server Components
+- [SSR · CSR · SSG · Hydration & Server Components](./ssr-csr-ssg-hydration-and-server-components.md)
 
 ## Data Fetching in Next.js
 
