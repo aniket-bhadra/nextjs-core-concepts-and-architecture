@@ -64,40 +64,99 @@ Next.js offers more features than React alone:
 - `next.config.mjs` — Used to configure and customize the behavior of your Next.js app, such as settings for performance, environment variables, or custom webpack/Turbopack configurations.
 
 ### How layout.js Works
+### `layout.js` (`app/`)
 
-In Next.js, you only need to export your pages or components from their respective files. The `RootLayout` (`layout.js`) automatically wraps all these pages and components without you needing to manually import them. You define the layout once in `layout.js`, and Next.js handles everything behind the scenes. Just make sure each page has a default export, and `RootLayout` will take care of including them. You don't need to manually import or wrap anything in `layout.js` — Next.js does that for you automatically.
+- Defines a shared layout for all routes in its directory via `children`.
+- Don't import `page.js`; Next.js automatically renders the matched page as `children`. Just default export the page component.
+- Components outside `app/` (e.g. `components/`) are **not** auto-imported; import them manually where needed.
 
-If you define a `layout.js`, it wraps all the pages within that directory. The way Next.js determines the hierarchy is based on folder structure. If you have a `layout.js` in the root of your `app/` folder, it will wrap all your pages. You can also have layouts inside subdirectories, which will wrap only the pages within those directories.
+A nested `layout.js` **extends** its parent layout—it does **not** replace it.
 
-- If you put `layout.js` inside the root of the `app/` folder, it will wrap all the pages inside that directory.
-- Deeply nested pages will still be wrapped by the root `layout.js`, plus any additional `layout.js` files that exist at intermediate folder levels between the root and that page — layouts nest, they don't just skip straight to the deepest one.
-- `layout.js` only wraps pages inside the `app/` directory, not components or pages outside of it. So any page or component outside that `app/` directory will not be wrapped by `layout.js`.
+Example:
 
-So just put the `layout.js` file inside the `app/` directory, and you'll see the layout applied across all the pages in that folder.
+```jsx
+// app/layout.js
+<Navbar />
+{children}
+```
 
-**Pages inside the app directory:**
+```jsx
+// app/dashboard/layout.js
+<Sidebar />
+{children}
+```
 
-Each `page.js` file is treated as a separate route or endpoint in Next.js. They are automatically wrapped by the relevant `layout.js`, but they are not displayed all at once. Each page corresponds to a different URL path (e.g., `/page2`, `/page3`), and you need to navigate to that path for it to be rendered.
+`/dashboard` renders:
 
-**The children concept:**
+```
+Navbar
+Sidebar
+Dashboard Page
+```
 
-The `children` prop means that the **current page** being rendered is passed as a child to `layout.js`. Only one page at a time is rendered as the default child, depending on the active route.
+`Sidebar` is shared only by routes inside `dashboard/`.
 
-**How it works:**
+A nested layout **cannot remove** UI rendered by the root layout. Therefore, if some routes (e.g. `/login`) shouldn't show the `Navbar`, keep the root layout minimal:
 
-1. `layout.js` wraps the current page. For example, when you navigate to `/`, `layout.js` wraps `page.js`. When you go to `/page2`, `layout.js` wraps `page2.js`.
-2. You don't need to import `page.js` in `layout.js` — the current page (depending on the URL) is automatically wrapped as a child.
+```jsx
+<html>
+  <body>{children}</body>
+</html>
+```
 
-**Your experiment explained:**
+and place shared UI in section-specific layouts using route groups.
 
-- You created `page2.js` and `page3.js`. They won't automatically display unless you navigate to `/page2` or `/page3`.
-- Components created outside the `app/` directory and imported into pages still work because they are manually included in the page files (like `page.js`). `layout.js` doesn't affect this.
+### Route Groups
 
-### Key Takeaway
+```
+app/(courses)/Java/page.js
+```
 
-`layout.js` wraps only the **current page**, not all pages at once. To display a specific page, you must navigate to its route. Other components used in a page need to be manually imported into the page where you want to use them.
+URL:
 
----
+```
+/Java
+```
+
+A route group (`()`) is omitted from the URL. It is used to organize routes and apply different layouts without adding a URL segment.
+
+Example:
+
+```
+app/
+├── layout.js                  // html + body
+├── (marketing)/
+│   ├── layout.js              // Navbar
+│   ├── page.js
+│   └── about/
+│       └── page.js
+├── (dashboard)/
+│   ├── layout.js              // Navbar + Sidebar
+│   ├── page.js
+│   └── settings/
+│       └── page.js
+└── (auth)/
+    ├── layout.js              // Auth layout (no Navbar)
+    ├── login/
+    │   └── page.js
+    └── signup/
+        └── page.js
+```
+
+Result:
+
+```
+/               → Navbar + Home
+/about          → Navbar + About
+/dashboard      → Navbar + Sidebar + Dashboard
+/login          → Auth Layout + Login
+/signup         → Auth Layout + Signup
+```
+
+here
+
+- `app/page.js` → **does not exist**
+- `(marketing)/page.js` → handles `/`
 
 ## Next.js Routing
 
