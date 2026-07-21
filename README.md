@@ -201,29 +201,119 @@ app/blog/[[...posts]]/page.jsx
 
 Everything is the same as the regular catch-all route, except hitting `http://localhost:3000/blog` alone (zero segments) will also render that `page.jsx`, with `posts` being `undefined`. Everything else remains the same.
 
-### Search Params on the Client Side
+## `params` (Next.js 15+)
 
-File: `app/blog/posts/page.jsx`
+`params` is a **Promise**, so unwrap it before accessing route params.
+
+**Server Component**
 
 ```jsx
-// Client Component
-'use client';
+const { id } = await params;
+```
 
-import { useSearchParams } from 'next/navigation';
+**Client Component** *(can't use `await` here since Client Components can't be `async`)*
 
-export default function MyComponent() {
-  const searchParams = useSearchParams();
-  const paramValue = searchParams.get('paramName'); // Replace 'paramName' with the actual param
+```jsx
+const { id } = use(params);
+```
 
-  return (
-    <div>
-      Search param value: {paramValue}
-    </div>
-  );
+Both receive `params` as a Promise.
+
+- **Server:** `await params`
+- **Client:** `use(params)`
+
+we can useParams hook on client sdie compent to get the data
+
+  const { id } = useParams();
+
+## Catch-all Dynamic Routes
+
+To capture **multiple dynamic URL segments**, use:
+
+```
+app/blog/[...posts]/page.jsx
+```
+
+`[...posts]` matches **one or more** segments after `/blog/`.
+
+- `/blog` → ❌ 404
+- `/blog/user` → ✅
+- `/blog/user/fav/2020/main` → ✅
+
+Example:
+
+```
+/blog/detective-movies/best/2024
+```
+
+```jsx
+{
+  posts: ["detective-movies", "best", "2024"]
 }
 ```
 
-Note: this is the Client Component pattern. In a Server Component you'd instead receive `searchParams` as a prop on `page.js`, and as of Next.js 15+ that prop is also a `Promise` you need to await.
+Access it the same way via `params`:
+
+**Server Component**
+
+```jsx
+const { posts } = await params;
+```
+
+**Client Component**
+
+```jsx
+const { posts } = use(params);
+```
+
+```
+app/blog/[[...posts]]/page.jsx
+```
+
+Same as `[...posts]`, except **zero segments are also allowed**.
+
+- `/blog` → ✅ `posts: undefined`
+- `/blog/user` → ✅
+- `/blog/user/fav/2024` → ✅
+
+## Search Params
+
+**File:** `app/blog/posts/page.jsx`
+
+Example URL:
+
+```
+/products?query=react&page=2
+```
+
+### Using the `searchParams` prop
+
+In Next.js 15+, `searchParams` is passed as a **Promise**.
+
+**Server Component**
+
+```jsx
+export default async function Page({ searchParams }) {
+  const { query, page } = await searchParams;
+}
+```
+
+**Client Component**
+
+```jsx
+"use client";
+
+import { use } from "react";
+
+export default function Page({ searchParams }) {
+  const { query, page } = use(searchParams);
+}
+```
+
+### Using the `useSearchParams()` hook
+
+Instead of using the `searchParams` prop, a Client Component can also read the current URL's search parameters using the `useSearchParams()` hook.
+
 
 ### Parallel Routes
 
