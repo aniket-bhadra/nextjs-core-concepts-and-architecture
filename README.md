@@ -252,6 +252,8 @@ Example:
 }
 ```
 
+
+
 Access it the same way via `params`:
 
 **Server Component**
