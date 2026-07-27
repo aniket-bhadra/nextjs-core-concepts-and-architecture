@@ -445,58 +445,6 @@ export default function Layout({ children, modal }) {
 ## SSR · CSR · SSG · Hydration & Server Components
 - [SSR · CSR · SSG · Hydration & Server Components](./ssr-csr-ssg-hydration-and-server-components.md)
 
-## Data Fetching in Next.js
-
-> Important distinction the original notes blurred: `getServerSideProps` is a **Pages Router** API (the `pages/` directory). It does not exist in the **App Router** (the `app/` directory used throughout the rest of these notes — `layout.js`, `page.js`, etc.). These are two different routing systems in the same framework, not two versions of the same function.
-
-**Pages Router (`pages/` directory) example:**
-
-```js
-export async function getServerSideProps() {
-  const res = await fetch("https://api.example.com/products");
-  const data = await res.json();
-  return { props: { products: data } };
-}
-
-export default function Products({ products }) {
-  return (
-    <div>
-      {products.map((product) => (
-        <div key={product.id}>{product.name}</div>
-      ))}
-    </div>
-  );
-}
-```
-
-The framework automatically calls `getServerSideProps` before rendering the component and injects the returned data as props.
-
-**Step-by-step execution:**
-
-1. When a user requests the `/products` page, the server starts processing the request.
-2. The server runs `getServerSideProps` before rendering the component.
-3. It fetches data from `https://api.example.com/products` using the `fetch` API.
-4. The server awaits the response, then parses it with `res.json()`.
-5. The data is returned as `props` and passed to the `Products` component.
-6. The server renders the HTML using that data.
-7. The server sends the fully rendered HTML with the product list to the browser.
-
-While the `fetch` call is pending, the server doesn't render the component — it waits for `getServerSideProps` to resolve first.
-
-If an API call happens inside a submit handler (triggered by a user action like a button click), that call always executes in the browser — event handlers run client-side regardless of how the page itself was rendered.
-
-
-
-
-### Pages Router vs App Router Data Fetching
-
-**Pages Router** (legacy, still supported): the data-fetching function must be named exactly `getServerSideProps` (or `getStaticProps` for build-time data). It's automatically called and its return value is passed as `props`.
-
-**App Router** (current default, used by `layout.js`/`page.js`): there's no special function name required. Server Components are `async` by default, so you `await fetch(...)` directly inside the component function body. As of Next.js 15+, this also comes with an important caveat: `params` and `searchParams` passed into `page.js` are now `Promise`s and must be `await`ed rather than read synchronously — this is a breaking change from earlier App Router behavior, not just from the Pages Router.
-
-For readability and modularity it's common to extract the fetch into its own helper function even in the App Router, though calling `fetch` directly in the component body works fine.
-
----
 
 ## Why SSR is Better for SEO than CSR
 
@@ -526,46 +474,477 @@ In Next.js App Router, by default every component is a Server Component, meaning
 
 Even inside a Client Component, you can call a Server Action (like `submitForm`) to handle tasks such as secure data fetching or API interactions on the server. This lets you keep sensitive logic and larger dependencies out of the client bundle.
 
-### Server Actions
+# Next.js 16 Data Fetching 
 
-To define a Server Action, add the `"use server"` directive at the top of a file (or inline at the top of an async function inside a Server Component). All exported async functions in that file are marked as Server Actions, callable from both Client and Server Components:
+---
 
-```js
-'use server'
+## 1. Legacy (Pages Router) — quickly, just so you see what changed
 
-export async function create() {}
-```
-
-This can then be used directly or passed as a prop:
+**File:** `pages/posts/[id].js`
 
 ```jsx
-<button onClick={create}>Create</button>
-<ClientComponent createItemAction={create} />
+// OLD WAY — Pages Router
+export async function getServerSideProps(context) {
+  const { id } = context.params;
+  const res = await fetch(`https://api.example.com/posts/${id}`);
+  const post = await res.json();
+  return { props: { post } }; // gets passed into the component below
+}
+
+export default function PostPage({ post }) {
+  return <h1>{post.title}</h1>;
+}
 ```
 
-Even when imported into a Client Component or passed as a prop, a function marked with `"use server"` always executes on the server — the browser sends a request (technically, Next.js wires this up as a POST behind the scenes) and the function body runs server-side, never in client JS.
+- `getServerSideProps` → runs on **every request**, on the server.
+- `getStaticProps` → runs **once at build time**, result reused for every visitor (until rebuilt).
+- `getStaticPaths` → tells Next.js *which* dynamic pages to pre-build (paired with `getStaticProps`).
 
-So: in general, event handlers in a component run in the browser. But if the handler you pass in is a Server Action (from a `"use server"` file), invoking it from the client triggers a request to the server, and that's where the function body actually executes.
+Three separate exported functions, three separate mental models.
 
-Relying entirely on Server Components/SSR for every update would mean full-page server round-trips for any change. In practice, this isn't solved by "switching to CSR" — it's solved by the fact that once a page is hydrated, the already-loaded Client Components can make ordinary client-side `fetch`/AJAX calls (or invoke Server Actions) to update just part of the page, without a full navigation or reload. That capability is inherent to hydrated React, not a separate CSR mode you opt into.
+## 2. App Router — same thing, one mental model
 
-So Next.js combines Server Components for the initial page load (good for speed and SEO) with ordinary client-side JavaScript — fetch calls, Server Actions, client state — for updating specific parts of the page afterward. This creates a balance of performance and interactivity.
+**File:** `app/posts/[id]/page.js`
 
-Django and Express (without a frontend framework) render full pages server-side on every request by default, but can be paired with AJAX or a frontend framework (React, Vue, etc.) for partial updates — this generally requires more manual wiring than Next.js's integrated Server Actions/Client Component model.
+```jsx
+export default async function PostPage({ params }) {
+  const { id } = await params;
+  const res = await fetch(`https://api.example.com/posts/${id}`);
+  const post = await res.json();
+  return <h1>{post.title}</h1>;
+}
+```
+
+No separate function. The **component itself is `async`**, and it just returns JSX after awaiting data — there's no `props.post` handoff, you use the data directly.
+
+Whether this behaves like the old `getServerSideProps` (every request) or `getStaticProps` (build once) depends entirely on **one thing**: the options you pass to `fetch()`. That's the whole point of the rest of this doc.
 
 ---
 
-## Building APIs with Next.js
+## 3. Fetch in Next.js isn't plain fetch — it's extended
 
-If you rename the `api/` folder or move the API files outside `app/api/`, Next.js will not recognize them as API routes, and you'll likely encounter errors. The `app/api/` structure is required for Next.js to locate and handle your API routes correctly.
+`fetch()` is a **native browser/JS API**. On its own, it has no `cache` or `next` option — those don't exist in the spec.
 
-When the API route is hit, the server automatically calls the exported function (`GET`, `POST`, etc.) matching the request method, and passes a `NextRequest` object (an extension of the standard `Request`) containing request details.
+**Next.js patches/extends the global `fetch` function, but only when it runs on the server** (inside Server Components, Route Handlers, Server Actions). When your code runs there and you call `fetch(...)`, you're actually calling Next.js's enhanced version, which understands two extra things bolted on:
 
-- **`NextResponse`** — A Next.js utility to build responses in a structured way (e.g., JSON). Similar to Express's `res.json()`, `NextResponse.json()` formats and returns JSON data.
-- **`req.headers`** — On `NextRequest`, this is already a standard `Headers` instance out of the box — you generally don't need to manually wrap it in `new Headers()`. You'd construct a `new Headers()` yourself if you're building a fresh response's headers from scratch, not just reading an incoming request's headers.
-- **`new URL(req.url)`** — The `URL` constructor takes a URL string and returns an instance with methods and properties to access and manipulate different parts of the URL, including search parameters (`.searchParams`).
+```js
+fetch(url, {
+  cache: '...',      // ← Next.js added this
+  next: { ... }      // ← Next.js added this too
+})
+```
+
+This is **why these options only work in Server Components** — if you call `fetch()` inside a `'use client'` component, that code runs in the *browser*, where it's just plain native `fetch()` again. `cache`/`next` are silently ignored there.
 
 ---
+
+## 4. Where is the cached result actually stored?
+
+Answer: **on the server, never in the browser.**
+
+- It only applies to **Server Components / Route Handlers / Server Actions** — anything running on the server.
+- **Client Components never use this cache** — a `fetch` inside a `'use client'` component runs in the user's browser and only ever obeys normal browser HTTP caching (unrelated to Next.js).
+- In production (e.g. on Vercel), the result is kept in what's called the **Data Cache** — a persistent store on the server/CDN layer, shared across all visitors, that survives even between deployments until it's told to expire.
+- If you self-host, it's kept on your Next.js server's own cache layer (memory/disk depending on setup) — same idea, just not Vercel's managed version.
+- In local dev, it's just kept in memory for that dev server process, and resets when you restart it.
+
+One person requests a page → the server runs the fetch → the result is stored in the server's memory/Data Cache. When **another visitor** requests that same page, the server checks its cache first, sees the stored result, and just returns that — it does **not** run the fetch again. Nothing about this involves the browser at all; it's entirely a server-to-server decision (your Next.js server deciding whether to call the external API again or reuse what it already has).
+
+---
+
+## 5. Each caching option, shown inside a real component
+
+### a) Default / `force-cache` — cache forever, shared across all users
+
+```jsx
+// app/blog/page.js
+export default async function BlogPage() {
+  const res = await fetch('https://api.example.com/posts'); // no options = force-cache
+  const posts = await res.json();
+  return <PostList posts={posts} />;
+}
+```
+First visitor triggers the real fetch → result saved in the server's Data Cache → every visitor after that gets served the cached version instantly, with zero new network calls, until something explicitly invalidates it.
+
+If User1 loads `/blog` and that fetch gets cached, then User2 loads `/blog` right after, User2 is served the exact same cached result User1 triggered. This cache has **no concept of "which user"** — it's one shared result for the URL, period.
+
+That's exactly *why* `force-cache` is only correct for data that's the same for everyone (a public blog list, docs, pricing page). If the data is personalized — "my orders", "my dashboard" — and you accidentally leave it as `force-cache`, User2 really would see User1's personal data, because the cache doesn't know or care who's asking. That's precisely the bug `no-store` (next section) exists to prevent — for anything per-user, you deliberately turn caching off so every request is genuinely re-fetched for that specific person.
+
+### b) `no-store` — never cache, real fetch every single time
+
+```jsx
+// app/dashboard/page.js
+export default async function Dashboard() {
+  const res = await fetch('https://api.example.com/me/stats', {
+    cache: 'no-store', // nothing is stored server-side at all
+  });
+  const stats = await res.json();
+  return <StatsView stats={stats} />;
+}
+```
+Every visitor, every reload → a brand new real request. Use this for per-user or real-time data (you don't want User A's dashboard cached and shown to User B).
+
+### c) `next: { revalidate: N }` — cached, but auto-expires after N seconds
+
+```jsx
+// app/products/[id]/page.js
+export default async function ProductPage({ params }) {
+  const { id } = await params;
+  const res = await fetch(`https://api.example.com/products/${id}`, {
+    next: { revalidate: 60 }, // stored server-side, but "goes stale" after 60s
+  });
+  const product = await res.json();
+  return <ProductView product={product} />;
+}
+```
+For the first 60 seconds after it's cached, every visitor gets the stored version instantly. Once 60 seconds pass, the *next* visitor triggers a fresh fetch, and that new result gets stored and reused for the next 60 seconds — automatic, no code needed to trigger it.
+
+### d) `next: { tags: [...] }` + `revalidateTag(...)` — cached until *you* say so, manually
+
+This one needs two files, because tagging where you *read* the data is separate from where you *invalidate* it.
+
+**Where it's used — a utility function** (`lib/posts.js`). This is written as a shared utility, not inline in the page, because more than one page/component might need the exact same posts data — you don't want to repeat the fetch+tag logic in every place that needs it:
+
+```js
+// lib/posts.js
+export async function getPosts() {
+  const res = await fetch('https://api.example.com/posts', {
+    next: { tags: ['posts'] }, // tag this cached result as "posts"
+  });
+  return res.json();
+}
+```
+
+**Component that reads it:**
+
+```jsx
+// app/blog/page.js
+import { getPosts } from '@/lib/posts';
+
+export default async function BlogPage() {
+  const posts = await getPosts(); // uses the cached, tagged result
+  return <PostList posts={posts} />;
+}
+```
+
+**Where it gets invalidated — inside a Server Action, right after a mutation** (this is why `revalidateTag` almost always lives next to a `createPost`/`updatePost` function, not on its own):
+
+```js
+// app/actions/posts.js
+'use server';
+import { revalidateTag } from 'next/cache';
+
+export async function createPost(formData) {
+  await fetch('https://api.example.com/posts', {
+    method: 'POST',
+    body: JSON.stringify({ title: formData.get('title') }),
+  });
+
+  revalidateTag('posts'); // tells the server: "anything tagged 'posts' is now stale"
+}
+```
+
+The moment `revalidateTag('posts')` runs, the cached result from step (a) is thrown away. The *next* time anyone visits `/blog`, `getPosts()` runs for real again and re-caches a fresh copy.
+
+---
+
+## 6. `"use cache"` — same idea, for database calls instead of `fetch`
+
+**Where it applies:** same rule as everything above — **server only**. You'd write this in a function called from a Server Component (never a Client Component — DB access has no business being in the browser anyway).
+
+**Why it exists:** the `fetch` options above only work because you're calling `fetch()`. If you're calling your database directly (Prisma, Drizzle, raw SQL), there's no `fetch()` call to attach `cache`/`next` options to — so Next.js gives you a directive instead, that does the same job:
+
+```js
+// lib/users.js
+import { unstable_cacheLife as cacheLife, unstable_cacheTag as cacheTag } from 'next/cache';
+
+export async function getUser(id) {
+  'use cache';           // marks this function's result as cacheable
+  cacheTag('user', id);  // same role as next:{tags} above
+  cacheLife('hours');    // same role as next:{revalidate} above
+
+  return db.user.findUnique({ where: { id } }); // a DB call, not fetch — no cache option exists for this normally
+}
+```
+
+```jsx
+// app/profile/[id]/page.js
+import { getUser } from '@/lib/users';
+
+export default async function ProfilePage({ params }) {
+  const { id } = await params;
+  const user = await getUser(id); // cached result, stored server-side, same Data Cache as fetch
+  return <Profile user={user} />;
+}
+```
+
+Same storage location as before (server-side Data Cache) — this directive just extends that same caching system to code that isn't `fetch`.
+
+Whether the cache came from `fetch` options or from `"use cache"`, there is **no per-user storage anywhere** — it's not "User1 gets their own cached copy, User2 gets their own cached copy." There is exactly **one shared cache entry** per cached function + its arguments, and whoever asks next gets that same stored result, regardless of who they are.
+
+The cache entry is keyed on the **function + the arguments passed to it**. So `getUser(5)` and `getUser(9)` are two *different* cache entries, simply because `5` and `9` are different arguments — nothing to do with "who's logged in." This is why your own profile page still shows your own data: you reach it via `/profile/5`, so `getUser(5)` runs, and only ever caches *that specific id's* result. It's not really "each user gets their own cache" — it's "each distinct argument gets its own cache entry," and your own id just happens to be a distinct argument. If someone else's profile is also viewed as `/profile/5` by a different visitor, they get the exact same cached result — same key, same data, whoever's asking.
+
+**A broken example, and why it's broken:**
+
+```js
+export async function getMyOrders() {
+  'use cache';
+  const session = await getSessionFromCookies(); // reads WHO is logged in
+  return db.order.findMany({ where: { userId: session.userId } });
+}
+```
+
+1. `getMyOrders()` takes no arguments — the `()` is empty.
+2. So Next.js has only **one storage slot** for this function's cached result. Not one slot per user — just one slot, total.
+3. User1 visits their orders page. `getMyOrders()` runs, reads User1's cookie, fetches User1's orders, and Next.js saves that result in the one slot.
+4. User2 visits their orders page right after. Next.js checks the slot, sees something is already there, and just returns it — **it does not run the function again.**
+5. So User2 sees User1's orders. That's the bug.
+
+**The fix:** give the function an argument — `getOrders(userId)` instead of `getMyOrders()`.
+- Now `getOrders('user1-id')` and `getOrders('user2-id')` are treated as two different calls.
+- Each gets its **own** slot.
+- User2 no longer collides with User1.
+
+**Same idea applies to `fetch`:**
+- `fetch('/api/posts/5')` and `fetch('/api/posts/9')` are two different slots, because the URL is different.
+- If instead you called `fetch('/api/my-orders')` (same URL for every user) and that endpoint secretly returned different data per user based on a cookie, you'd hit the exact same bug as above — one slot, shared by everyone, first user's result served to everyone after.
+
+### The one general rule to remember
+
+> **Everything is stored in the server's memory (the Data Cache). Nothing is stored per-user — it's stored per-slot, and the slot is decided by the input.**
+
+- **For `fetch`:** the input is the **URL**. Same URL → same slot. Different URL → different slot.
+- **For `"use cache"`:** the input is the **function's arguments**. Same arguments → same slot. Different arguments → different slot. No arguments at all → only one possible slot, ever, shared by everyone who calls it.
+
+Next.js never asks "who is this for" — it only ever asks "have I already stored a result for this exact input before?"
+
+---
+
+## 7. Route Handlers — the actual API folder rule
+
+**Rule:** the file must be named exactly `route.js` (or `.ts`), and it must sit inside `app/`. The `api/` folder name itself is just a convention (keeps it visually separate from your pages) — Next.js doesn't require the literal word "api", but everyone uses it so a Route Handler never accidentally collides with a page route.
+
+**Method rule:** you export a function named exactly after the HTTP method it should handle. Next.js looks at the incoming request's method (GET, POST, etc.) and calls the matching exported function. If a method isn't exported, that method returns a 405 automatically.
+
+**Folder:**
+```
+app/
+└── api/
+    └── posts/
+        ├── route.js          → /api/posts        (GET all, POST new)
+        └── [id]/
+            └── route.js      → /api/posts/123     (GET one, PUT/DELETE one)
+```
+
+**Code — `app/api/posts/route.js`:**
+```js
+export async function GET() {
+  const posts = await db.post.findMany();
+  return Response.json(posts);
+}
+
+export async function POST(request) {
+  const body = await request.json();
+  const post = await db.post.create({ data: body });
+  return Response.json(post, { status: 201 });
+}
+```
+
+**Code — `app/api/posts/[id]/route.js`:**
+```js
+export async function GET(request, { params }) {
+  const { id } = await params; // dynamic segment works exactly like page.js
+  const post = await db.post.findUnique({ where: { id } });
+  return Response.json(post);
+}
+
+export async function DELETE(request, { params }) {
+  const { id } = await params;
+  await db.post.delete({ where: { id } });
+  return new Response(null, { status: 204 });
+}
+```
+
+Hitting `GET /api/posts/123` from anywhere (Postman, a mobile app, `curl`, another website) runs that exact function. This is a real, standalone HTTP endpoint — completely separate from your pages.
+
+**A note on `request`/`Response` vs `NextRequest`/`NextResponse`:**
+
+- **`request`** — auto-passed to you as the handler's parameter, no import needed. It's actually already a **`NextRequest`** instance under the hood, not plain `Request` — Next.js extends the native one with extra convenience (e.g. easier cookies, `request.nextUrl` with `.searchParams` built in). You don't have to do anything to get this — it's just handed to you already upgraded.
+
+- **`Response`** — used above (`Response.json(...)`). This is a **native Web API**, built into JS itself (same one `fetch()` returns) — globally available, zero imports, ever.
+
+- **`NextResponse`** — the Next.js-specific version. Does the same job as `Response`, but needs an explicit import:
+```js
+import { NextResponse } from 'next/server';
+```
+and adds a few extra helpers on top (`.redirect()`, `.rewrite()`, simpler cookie setting). For a plain JSON reply like the examples above, both are interchangeable — `NextResponse.json(...)` works identically to `Response.json(...)`.
+
+---
+
+## 8. Server Actions — from zero
+
+**The actual problem it solves:** normally, submitting a form needs three separate pieces wired together by hand: a `route.js` API endpoint to receive it, client-side JavaScript (`onSubmit`, `fetch(...)`) to send the form data there, and code to handle the response.
+
+**What a Server Action is:** a Server Action is essentially an async function (marked with `'use server'`) that always executes on the server. You can call it directly from Client or Server Components like any other function, but the code runs securely server-side.
+
+### Example 1 — plain form, Server Component (no client JS involved at all)
+
+```jsx
+// app/blog/new/page.js
+// NOTE: no 'use client' at the top → this is a Server Component
+
+export default function NewPostPage() {
+  async function createPost(formData) {
+    'use server'; // this function specifically always runs on the server
+    const title = formData.get('title');
+    await db.post.create({ data: { title } });
+  }
+
+  return (
+    <form action={createPost}>
+      <input name="title" />
+      <button type="submit">Create</button>
+    </form>
+  );
+}
+```
+
+**Component type check:** `NewPostPage` is a **Server Component** (no `'use client'`). The `<form>` it returns is just plain HTML.
+
+**What actually happens on submit:**
+1. This is **not** a normal HTML form post to a URL. React (bundled into the page) intercepts the submit itself.
+2. React collects the form's fields into a `FormData` object and sends *that* to the server, invoking `createPost` there.
+3. `createPost` runs **on the server only** — it touches the database directly.
+4. The page then just reflects the result (e.g. re-renders with the new post in the list) — no manual "handle the response" code from you.
+
+You never wrote a `route.js`, never wrote `fetch`, never parsed JSON — that's the entire point of this pattern.
+
+### Example 2 — same action, but called from a Client Component instead of a form
+
+**Why this needs a separate file:** a Client Component (`'use client'`) is code that ships to and runs in the browser. It's **not allowed** to contain a `'use server'` function inline the way Example 1 did — the server-only function has to live somewhere the browser bundle can safely *import a reference to*, without the actual database code shipping to the browser. That "somewhere" is its own file.
+
+**File 1 — the action itself, in its own file:**
+```js
+// app/actions/posts.js
+'use server'; // marks every function in this file as server-only
+
+export async function createPost(formData) {
+  const title = formData.get('title');
+  await db.post.create({ data: { title } });
+}
+
+export async function deletePost(id) {
+  await db.post.delete({ where: { id } });
+}
+```
+This file itself is never sent to the browser — only a small reference/pointer to each function is, so the browser knows what to call.
+
+**File 2 — a Server Component, using `createPost` in a form (identical to Example 1, just imported instead of written inline):**
+```jsx
+// app/blog/new/page.js
+// Server Component — no 'use client'
+import { createPost } from '@/app/actions/posts';
+
+export default function NewPostPage() {
+  return (
+    <form action={createPost}>
+      <input name="title" />
+      <button type="submit">Create</button>
+    </form>
+  );
+}
+```
+
+**File 3 — a Client Component, using `deletePost` from a button click (no form at all):**
+```jsx
+// components/DeleteButton.jsx
+'use client'; // this component's code runs in the browser
+import { deletePost } from '@/app/actions/posts';
+
+export default function DeleteButton({ postId }) {
+  return (
+    <button onClick={() => deletePost(postId)}>
+      Delete
+    </button>
+  );
+}
+```
+
+**What happens on click:**
+1. `DeleteButton` itself runs in the browser — it's a Client Component, so it can have interactive `onClick` handlers like any normal React component.
+2. When clicked, it calls `deletePost(postId)` — from the browser's point of view this looks like calling a normal imported function.
+3. Because `deletePost` came from a `'use server'` file, React actually sends `postId` to the server and runs the *real* `deletePost` code (the database delete) **there**, not in the browser.
+4. The browser only ever gets the result back — the actual delete logic never runs client-side, even though the click that triggered it did.
+
+**How a Server Component gets to the browser in the first place:** a Server Component runs on the server, and Next.js converts what it returns into an HTML string. That HTML string is what's sent to the browser. So the `<form>` you see on screen was already plain HTML by the time it arrived — nothing special until you submit it.
+
+**Two ways to attach an action to a Server Component:**
+- **Inline:** write the function right inside the component, with `'use server'` as its first line (Example 1).
+- **Imported:** write the function in a separate file with `'use server'` at the top, then `import` it into the component (Example 2, File 2).
+
+Both result in the identical flow — the only difference is *where the function's code is written*, not how it behaves.
+
+**The one restriction that only applies to Client Components:** a Client Component **cannot** write `'use server'` inline inside any of its own functions — ever. It can only `import` a server action from a separate `'use server'` file, the same way `DeleteButton` imports `deletePost`.
+
+**The one rule this all reduces to:**
+> A Server Action's code always runs on the server, no matter which of the two places it's triggered from — a Server Component's form (attached inline or via import) or a Client Component's event handler (only ever via import). The trigger point changes; where the real work executes never does.
+
+**Summary — Server Action vs Route Handler, in one line each:**
+- **Server Action:** your own form/button needs to trigger a mutation → call a server function directly, no endpoint needed.
+- **Route Handler:** something outside your app (webhook, another app, a public API consumer) needs a URL to hit → build a real endpoint.
+
+---
+
+## 9. Client-side caching — `useEffect` vs `useSWR`
+
+**Use case:** data that changes *after* the page is already showing — polling, live counters, anything that needs auto-refresh without a full reload.
+
+**`useEffect`** — fully manual, no caching, you handle loading/error/refetch yourself:
+```jsx
+'use client';
+import { useEffect, useState } from 'react';
+
+export default function LikeCount({ postId }) {
+  const [likes, setLikes] = useState(null);
+
+  useEffect(() => {
+    fetch(`/api/posts/${postId}/likes`)
+      .then(res => res.json())
+      .then(data => setLikes(data.count));
+  }, [postId]);
+
+  return <p>{likes ?? 'Loading...'}</p>;
+}
+```
+
+**`useSWR`** — same idea, but it caches, dedupes, and can poll automatically:
+```jsx
+'use client';
+import useSWR from 'swr';
+
+const fetcher = async (url) => {
+  const res = await fetch(url);
+  return res.json();
+};
+
+export default function LiveStats() {
+  const { data, error, isLoading } = useSWR('/api/stats', fetcher, {
+    refreshInterval: 5000, // poll every 5s
+  });
+
+  if (isLoading) return <p>Loading...</p>;
+  if (error) return <p>Failed to load</p>;
+  return <p>Active users: {data.activeUsers}</p>;
+}
+```
+
+**Where this cache is stored:** entirely in the **browser's memory** — a global cache object the `swr` library creates once and keeps alive for as long as the tab stays open. It is **not** localStorage, not a cookie, nothing persisted to disk.
+
+**The key (`'/api/stats'`) is the cache's storage slot name.** `useSWR` doesn't know or care that it looks like a URL — it just passes that string straight to your `fetcher` function as the argument, and separately uses that same string as the label for where to store the result. Your `fetcher` is the one that decides to treat it as a URL.
+
+**If the browser reloads, the cache is gone.** It lived only in that page's memory — a fresh page load starts with an empty cache, same as any other JS variable.
+
+**Cross-component sharing.** If a *different* component elsewhere on the same page also calls `useSWR('/api/stats', fetcher, ...)` — same key — React/SWR sees it's the same slot and reuses the exact same cached data and the exact same polling interval, instead of firing a second independent fetch. Two components asking for the same key collapse into one shared subscription. Change the key in either one, and they become two separate cache entries again, fetched independently.
 
 ## Metadata
 
