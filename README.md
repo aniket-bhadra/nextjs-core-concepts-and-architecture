@@ -961,26 +961,58 @@ export const metadata = {
 
 ## Middleware / Proxy
 
-Middleware allows you to run code before a request completes — redirects, rewrites, header/cookie inspection, lightweight auth checks — before the matched route is even rendered. It's invoked for every route in your project by default unless scoped with a matcher.
+## Middleware / Proxy in Next.js 16
 
-**Naming update (Next.js 16):** the `middleware.ts` / `middleware.js` file convention is deprecated and has been renamed to `proxy.ts` / `proxy.js`, with the exported function renamed from `middleware` to `proxy`. The behavior and matcher config are otherwise unchanged; Vercel provides a codemod (`npx @next/codemod@canary middleware-to-proxy .`) to do the rename mechanically. The old `middleware.ts` convention still works for now but is on a deprecation path — new code should use `proxy.ts`. `proxy.ts` also runs on the Node.js runtime by default now, rather than being Edge-only.
+In Next.js 16, the traditional `middleware.ts` file has been **renamed to `proxy.ts`** (the exported function is now `proxy` instead of `middleware`). The old naming still works but is deprecated; new projects should use `proxy.ts`. The behavior is otherwise the same. It runs on the **Node.js runtime by default**.
 
-To include the middleware/proxy only for specific routes, export a `matcher` config:
+### What it does
 
-**Match a single path:**
+The `proxy` function runs **before a request hits your route** (page, API route, or static file). It can read and modify the request/response, making it perfect for:
+
+- Authentication checks (redirect unauthenticated users)
+- Geolocation / locale detection
+- A/B testing or feature flags
+- Rewriting URLs (internal route changes)
+- Adding/removing headers or cookies
+
+### Where it lives
+
+Create a `proxy.ts` (or `proxy.js`) file at the **root of your project** (same level as `app/` and `next.config.ts`). It applies to **all routes** unless you add a `config.matcher` to limit it.
+
+### Does it care about SSR vs CSR?
+
+**No.** The proxy runs purely on the server, so it intercepts **every incoming request** regardless of whether the destination page uses SSR, SSG, ISR, or CSR.
+
+- For **SSR/SSG/ISR** pages, the proxy runs before the page is rendered, so you can redirect before any HTML is generated.
+- For **CSR pages** (Client Components), the initial HTML request still passes through the proxy. If the proxy redirects to a login page, the browser never even downloads the client bundle.
+- For **API routes**, the proxy can validate headers, block unwanted origins, etc., before the handler runs.
+
+It is not something you "use inside" a component; it’s an infrastructure layer.
+
+### Example: simple auth guard
 
 ```js
-export const config = {
-  matcher: '/about/:path*',
+// proxy.ts
+import { NextResponse } from 'next/server';
+import type { NextRequest } from 'next/server';
+
+export function proxy(request: NextRequest) {
+  // Check for a session cookie
+  const token = request.cookies.get('auth-token');
+  const { pathname } = request.nextUrl;
+
+  // If trying to access /dashboard without token, redirect to /login
+  if (pathname.startsWith('/dashboard') && !token) {
+    return NextResponse.redirect(new URL('/login', request.url));
+  }
+
+  // Otherwise, let the request continue as normal
+  return NextResponse.next();
 }
-```
 
-**Match multiple paths:**
-
-```js
+// Optional: only run on specific paths
 export const config = {
-  matcher: ['/about/:path*', '/dashboard/:path*'],
-}
-```
+  matcher: ['/dashboard/:path*'],
+};
 
-With a matcher set, the middleware/proxy executes only for the included paths, not for every path.
+```
